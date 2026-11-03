@@ -49,8 +49,10 @@ def _init_extensions(app):
     csrf.init_app(app)
 
     from app.security import init_security
+    from app.services.http import init_http
 
     init_security(app)
+    init_http(app)
 
 
 def _register_blueprints(app):

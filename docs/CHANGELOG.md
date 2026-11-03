@@ -87,3 +87,47 @@ Dated entries per slice: what was built, what was decided, what was deferred.
   The full suite is at 165 passing, offline.
 - **Deferred:** local-module false positives (D-17). Nothing calls the parser
   yet; the scan form wires it up in Slice 7.
+
+## 2026-11-03 — Slice 4: Registry clients
+- **Built:** `app/services/http.py`, the one shared session every outbound
+  call uses.
+  - Timeouts are 5 s connect and 10 s read.
+  - Up to 2 retries with backoff, on 429 and 5xx only.
+  - It sends the project User-Agent.
+  - requests-cache keeps 200 responses for 24 h (D-19), and stale answers are
+    used when a registry is down (D-20).
+  - Every URL and every redirect is checked against `ALLOWED_HOSTS` (D-22).
+- **Built:** `app/services/registries.py`. `fetch_pypi()` and `fetch_npm()`
+  return a `PackageInfo` with `exists`, first and latest publish dates, the
+  latest version, the release count, the repo URL and the summary.
+  - A 404 means the package doesn't exist; everything else that goes wrong
+    means unknown.
+  - It also flags npm security-holder placeholders (D-23) and fully
+    unpublished npm packages.
+- **Checked against the real APIs first:**
+  - PyPI still returns the deprecated `releases` key, so it is used, with a
+    fallback to `urls` if it ever goes.
+  - `info.downloads` is still all `-1`.
+  - npm accepts a fully encoded scoped name (`%40types%2Fnode`).
+  - npm's full document for `typescript` is about 16 MB uncompressed. It
+    parses in about 2 s once, then comes from the cache.
+- **Fixtures:** `tests/fixtures/registry/` holds trimmed copies of the real
+  PyPI `requests` and npm `left-pad`/`crossenv` documents, so tests run
+  against the actual response shapes, not invented ones.
+- **Bugs found:**
+  - a scheme-relative redirect (`//evil.example`) slipped past the first
+    version of the redirect check;
+  - a blocked redirect raised instead of returning UNKNOWN;
+  - the "repository" for flask-sqlalchemy was its issue tracker (D-24).
+- **Tests:**
+  - `tests/unit/test_registries.py`: found, 404, 5xx/403/418, retry counts,
+    429 recovery, timeouts, connection errors, malformed and wrongly shaped
+    JSON, summary truncation, hostile repo URLs, npm repository shapes,
+    caching and the User-Agent;
+  - `tests/security/test_ssrf.py`: crafted names, the URL guard, redirects,
+    redirect loops and `trust_env`.
+
+  Full suite: 268 passing, offline. A live run against PyPI and npm (7
+  lookups) matched expectations.
+- **Deferred:** nothing calls the clients yet; the scanner wires them up in
+  Slice 7. Download counts come in Slice 5.

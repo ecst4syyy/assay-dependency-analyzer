@@ -79,8 +79,12 @@ class BaseConfig:
     HTTP_USER_AGENT = f"Assay/1.0 (student security project; +{REPO_URL})"
     HTTP_CONNECT_TIMEOUT = 5
     HTTP_READ_TIMEOUT = 10
+    HTTP_RETRIES = 2
+    HTTP_BACKOFF_FACTOR = 0.5
+    HTTP_MAX_REDIRECTS = 3
     HTTP_CACHE_BACKEND = os.environ.get("HTTP_CACHE_BACKEND", "sqlite")
-    HTTP_CACHE_NAME = os.environ.get("HTTP_CACHE_NAME", "instance/http_cache")
+    # Relative names are resolved inside the Flask instance folder.
+    HTTP_CACHE_NAME = os.environ.get("HTTP_CACHE_NAME", "http_cache")
     HTTP_CACHE_TTL = timedelta(hours=24)
 
     KEV_FEED_URL = (
@@ -105,6 +109,7 @@ class TestConfig(BaseConfig):
     RATELIMIT_ENABLED = False
     SESSION_COOKIE_SECURE = False
     HTTP_CACHE_BACKEND = "memory"
+    HTTP_BACKOFF_FACTOR = 0  # no real sleeping between retries in tests
     SERVER_NAME = "localhost"
 
 

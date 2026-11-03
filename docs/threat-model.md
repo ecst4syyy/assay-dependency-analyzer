@@ -45,3 +45,17 @@ Kept current as routes are added.
   can appear to come from the Docker gateway, so per-IP rate limits are
   effectively global on the local demo. Acceptable for a single-user demo.
   Behind a real reverse proxy, use `ProxyFix` with an explicit hop count.
+
+## Outbound requests (Slice 4)
+Registries are a trust boundary in the other direction: Assay sends requests
+built from user input, and reads responses written by package publishers.
+
+| Threat | Control | Test |
+|---|---|---|
+| Package name changes the request host or path (SSRF) | Strict name validation, then `quote(name, safe="")` into a fixed URL template | `test_ssrf.py`: 16 crafted names refused, scoped names fully encoded |
+| Request to a host off the allow-list | `check_url` on every request: https only, host in `ALLOWED_HOSTS`, no userinfo, port 443 | 12 URL forms, including `pypi.org@evil`, `pypi.org.evil` and the metadata IP |
+| Redirect to an internal or attacker host | Every redirect resolved and re-checked; max 3 hops | Absolute, scheme-relative, http-downgrade and metadata-IP redirects |
+| Proxy or netrc from the environment | `trust_env = False` | `test_environment_proxies_and_netrc_are_ignored` |
+| Hostile metadata (XSS via repo link or summary) | Summary collapsed and cut to 500 characters; repo URL kept only if plain http(s) | `javascript:`, `data:`, CRLF and credential URLs dropped |
+| Registry outage misread as "safe" | Anything but 200/404 → UNKNOWN; malformed JSON → UNKNOWN | 5xx, 403, 418, timeouts, connection errors, bad JSON |
+| Slow or huge responses tie up workers | 5 s connect / 10 s read timeouts; 2 retries; Retry-After not obeyed literally (D-21) | — |

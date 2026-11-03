@@ -147,3 +147,56 @@ should show up in the evaluation as a source of false positives.
 pathological 256 KB "command" took about a second. No real install line is
 anywhere near 2,000 characters. With the cap, the worst input in the test
 suite parses in about 0.1 s.
+
+## D-19 — Only 200 responses are cached
+requests-cache stores successful answers for 24 hours. A 404 is never
+cached, so a missing package is checked again on every scan. The case Assay
+cares about most is a hallucinated name that somebody registers after we
+first saw it, and a cached 404 would hide that for a day.
+**Cost:** repeat lookups of invented names always hit the registry. They're
+cheap (a 404 body is about 20 bytes).
+
+## D-20 — A stale cached answer is used when the registry is down
+`stale_if_error=True`: if PyPI or npm fails and we have a cached answer
+(even an expired one), we use it rather than reporting UNKNOWN. This mostly
+matters for the demo, where conference Wi-Fi may block a registry.
+**Trade-off:** that answer can be more than 24 hours old. Package metadata
+rarely changes in ways that move the verdict, and new advisories come from
+OSV, not from this cache.
+
+## D-21 — Retry-After is not obeyed literally
+Retries happen twice, only on 429 and 5xx, with exponential backoff. A
+`Retry-After: 120` header is ignored, because honouring it would hold a
+request thread for two minutes. After the second retry the package is
+reported as UNKNOWN. Combined with the cache, this is still polite to the
+registries.
+
+## D-22 — Redirects are checked against the allow-list too
+`requests` follows redirects automatically, which turns any open redirect
+on an allowed host into an SSRF. Every redirect target is resolved against
+the current URL and re-checked, so `//evil.example/x` (scheme-relative) and
+`http://pypi.org/...` (downgrade) are both refused. That ends the lookup
+as UNKNOWN, and at most 3 redirects are followed. `trust_env` is off, so
+`HTTP(S)_PROXY` and `~/.netrc` from the environment can't redirect traffic or
+add credentials.
+The SSRF tests were checked by switching each guard off in turn: every
+time, at least one test failed.
+
+## D-23 — npm security placeholders are detected
+When npm takes down a malicious package it often republishes the name as a
+"security holding package" (for example `crossenv`, version `0.0.2-security`).
+Going by age and release count, that looks like a boring old package. The
+client flags it (`security_holder`) when the latest version ends in
+`-security`, the repo is `npm/security-holder`, or the description says so.
+How it is scored is decided in Slice 7.
+
+## D-24 — Repository link: source label first, trimmed to the repo root
+PyPI's `project_urls` is free-form. Taking the first GitHub link gave
+flask-sqlalchemy's issue tracker as its repository. The order is now:
+1. a source-labelled link on a known code host;
+2. any code-host link;
+3. a source-labelled link elsewhere.
+
+Forge links are trimmed to the repository root (GitLab is cut at `/-/`
+because of nested groups). Only plain http(s) URLs without credentials are
+kept, because the UI will render them as links.
