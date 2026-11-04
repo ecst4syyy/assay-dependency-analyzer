@@ -1,22 +1,67 @@
 {% extends "base.html" %}
 {% block title %}Check AI-suggested packages{% endblock %}
 {% block content %}
-<h1>Is that package real, and is it safe?</h1>
-<p>AI coding assistants sometimes suggest packages that do not exist. If an attacker registers one of those
-invented names, anyone who copies the install command gets the attacker's code. This is called
-<strong>slopsquatting</strong>.</p>
-<p>Paste AI-generated code or upload a <code>requirements.txt</code> or <code>package.json</code>. Assay checks
-each PyPI or npm package against the public registries and vulnerability databases, then explains every verdict.</p>
-<ul>
-  <li>Does the package exist?</li>
-  <li>Is it brand new, rarely downloaded, or one character away from a popular name?</li>
-  <li>Does it have known vulnerabilities, and are they being exploited (EPSS, CISA KEV)?</li>
-</ul>
-<p>Assay reads metadata only. It never downloads, installs or runs a package.</p>
-{% if current_user.is_authenticated %}
-  <a class="button" href="{{ url_for('scan.new') }}">Start a scan</a>
-{% else %}
-  <a class="button" href="{{ url_for('auth.register') }}">Create an account</a>
-  <a class="button" href="{{ url_for('auth.login') }}">Log in</a>
-{% endif %}
+<section class="hero">
+  <div>
+    <span class="eyebrow">Supply-chain check for AI-written code</span>
+    <h1>Is that package real, and is it safe to install?</h1>
+    <p class="lead">AI assistants sometimes suggest packages that don't exist. If someone registers one of those
+      names, the next person to copy the install command runs their code. That's <strong>slopsquatting</strong>.
+      Paste the code or your dependency file, and Assay checks every PyPI and npm package and tells you why each
+      one passed or failed.</p>
+    <div class="hero__actions">
+      {% if current_user.is_authenticated %}
+        <a class="button button--lg" href="{{ url_for('scan.new') }}">Start a scan</a>
+      {% else %}
+        <a class="button button--lg" href="{{ url_for('auth.register') }}">Create a free account</a>
+        <a class="button button--lg button--secondary" href="{{ url_for('auth.login') }}">Log in</a>
+      {% endif %}
+    </div>
+  </div>
+
+  {# A static example so people can see what a result looks like before signing up. #}
+  <article class="trust-card" data-verdict="danger" aria-label="Example result">
+    <div class="trust-card__head">
+      <div>
+        <h2 class="trust-card__name">reqeusts-helper-ai</h2>
+        <div class="trust-card__tags"><span class="chip">PyPI</span><span class="subtle">example</span></div>
+      </div>
+      <div class="trust-card__verdict">
+        <span class="badge badge-danger badge--lg">Danger</span>
+        <span class="score"><strong>120</strong> risk score</span>
+      </div>
+    </div>
+    <ul class="signals">
+      <li class="signal"><span class="weight weight-pos">+100</span><span>This package does not exist on PyPI. It may have been invented by an AI model.<span class="signal__code">NOT_FOUND</span></span></li>
+      <li class="signal"><span class="weight weight-pos">+20</span><span>The name follows a pattern that AI models often invent.<span class="signal__code">LLM_PATTERN</span></span></li>
+      <li class="signal signal--total"><span class="weight weight-pos">120</span><span>Total. 60 or more is DANGER.</span></li>
+    </ul>
+  </article>
+</section>
+
+<section aria-labelledby="checks-heading">
+  <h2 id="checks-heading">What gets checked</h2>
+  <ul class="features">
+    <li class="feature">
+      <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="2"/><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <h3>Does it exist?</h3>
+      <p>Every name is looked up on PyPI or npm. A missing package is the clearest sign of a hallucinated suggestion.</p>
+    </li>
+    <li class="feature">
+      <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M4 7h10M4 12h16M4 17h7" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <h3>Does the name look off?</h3>
+      <p>One or two letters away from a popular package, or shaped like the names AI tools tend to invent.</p>
+    </li>
+    <li class="feature">
+      <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 7v5l3 2" stroke="currentColor" stroke-width="2" stroke-linecap="round"/><circle cx="12" cy="12" r="8" stroke="currentColor" stroke-width="2"/></svg></div>
+      <h3>Is it trustworthy?</h3>
+      <p>How old it is, how many releases it has had, how many people download it, and whether its source is public.</p>
+    </li>
+    <li class="feature">
+      <div class="feature__icon"><svg viewBox="0 0 24 24" fill="none" aria-hidden="true"><path d="M12 3 4 6v6c0 4.5 3.4 8.2 8 9 4.6-.8 8-4.5 8-9V6z" stroke="currentColor" stroke-width="2" stroke-linejoin="round"/><path d="M12 8v5m0 3h.01" stroke="currentColor" stroke-width="2" stroke-linecap="round"/></svg></div>
+      <h3>Is it vulnerable?</h3>
+      <p>Known vulnerabilities from OSV, how likely they are to be exploited (EPSS), and whether they already are (CISA KEV).</p>
+    </li>
+  </ul>
+</section>
 {% endblock %}

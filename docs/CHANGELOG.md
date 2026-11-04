@@ -131,3 +131,84 @@ Dated entries per slice: what was built, what was decided, what was deferred.
   lookups) matched expectations.
 - **Deferred:** nothing calls the clients yet; the scanner wires them up in
   Slice 7. Download counts come in Slice 5.
+
+## 2026-11-04 — Slice 5: Reputation signals
+- **Built:** `app/services/downloads.py`.
+  - Monthly downloads come from pypistats (`/recent`) and npm
+    (`/downloads/point/last-month`), through the shared session (24 h cache,
+    two retries on 429).
+  - A 404, an error or an odd body returns None, so LOW_DOWNLOADS is skipped
+    rather than guessed (D-25).
+  - Checked live first: pypistats only knows PEP 503 names, and npm accepts
+    encoded scoped names.
+- **Built:** `app/services/typosquat.py`.
+  - `find_typosquat()` uses RapidFuzz OSA distance against the popular
+    list, flagging distance 1–2 and never an exact match. OSA is Levenshtein
+    plus transposition, so `reqeusts` counts as one edit. There are minimum
+    name lengths (D-26), and ties go to the more popular target.
+  - The thresholds were picked by measurement, against 2000 real PyPI
+    packages and 32 historical malicious names. False positives went from
+    4.5% to 2.4% while recall rose from 23 to 24.
+  - `llm_patterns()` implements the three SPEC regexes, each documented in
+    the code. Popular names are exempt, scoped names are checked without the
+    scope, and the `-py`/`-js` rule only fires when the base is popular
+    (D-27).
+- **Built:** `flask sync-top-packages` in `app/cli.py`. It loads
+  `data/top_packages.json`, normalises and validates every name, and
+  updates ranks, adds and removes rows so the table matches the file. It's
+  safe to re-run, and already called from the Docker entrypoint.
+- **Data:** `data/top_packages.json` has 1000 PyPI and 1105 npm names, with the
+  sources and snapshot dates in its `_about` block. How the npm half was put
+  together is in D-28. Keyword search alone missed some of npm's biggest
+  packages (`inherits`, `brace-expansion`, `iconv-lite`), so dependencies of
+  the top results were followed too. The pure download ranking still left
+  out hand-installed favourites (`cross-env` was #1597; `nodemon`, `mongoose`
+  and `bcrypt` were absent), so 105 of them, each checked at over 5M
+  downloads/month, were added after rank 1000.
+- **Tests:**
+  - `tests/unit/test_downloads.py`: counts, scoped names, 0 vs None, 404,
+    429 retry and recovery, 5xx, timeouts, odd bodies, caching and invalid
+    names.
+  - `tests/unit/test_typosquat.py`: popular packages never flag themselves;
+    real past typosquats (`colourama`, `python3-dateutil`, `jeIlyfish`,
+    `crossenv`); length rules; tie-breaking; each pattern, matching and not.
+  - `tests/integration/test_top_packages.py`: the sync command (normalising,
+    idempotence, rank updates, removals, invalid names, bad files) and checks
+    against the real committed list. No package in it flags itself, and the
+    known typosquats match the right target.
+
+  Full suite: 383 passing, offline.
+- **Deferred:** these functions return data, not scored signals. Turning
+  them into signals with weights is Slice 7. The list is refreshed by hand;
+  there's no scheduled job yet.
+
+## 2026-11-04 — Visual design system
+- **Built:** a redesigned `app/static/css/app.css` with tokens, light and dark
+  themes, and components for everything later slices need:
+  - trust cards with signal lists and advisories;
+  - verdict badges with icon, text and colour;
+  - the scan summary bar, the clean-install-command block and filter chips;
+  - tabs, a drag-and-drop upload zone, dashboard stat tiles and an SVG bar
+    chart;
+  - tables, pagination, empty states and flash messages.
+- **Built:** `app/static/js/theme.js` and `app/static/js/app.js` (theme
+  toggle, tabs with arrow keys, copy button, drop zone, result filtering),
+  plus a hand-drawn SVG logo.
+- **Restyled:** the base layout (skip link, sticky header, active nav state,
+  theme toggle, footer), the landing page (hero with an example trust card,
+  "what gets checked" grid) and the login/register pages. The form macro now
+  marks invalid fields with `aria-invalid`.
+- **Style guide:** `docs/design/preview.html` with demo data, and
+  `docs/design/DESIGN.md` describing the tokens and components (D-29).
+- **Checked in Chrome:** light and dark at 1280px, the narrow layout at
+  500px, and the real Flask pages under the real CSP with no violations.
+- **Fixed while reviewing:**
+  - the theme button turned solid blue on hover;
+  - the nav "Create account" button had blue text on blue;
+  - nav links wrapped mid-word on phones;
+  - result filters didn't apply to a form state the browser restored on
+    reload;
+  - the landing-page example claimed a typosquat match the algorithm
+    wouldn't actually make.
+- **Deferred:** the scan, results, history, dashboard and allow-list pages
+  themselves come in Slices 7–8 and will reuse these components.

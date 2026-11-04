@@ -1,14 +1,19 @@
 {% extends "base.html" %}
 {% from "macros/forms.html" import field %}
 {% block title %}Register{% endblock %}
+{% block container_class %}container--narrow{% endblock %}
 {% block content %}
-<h1>Create an account</h1>
-<form method="post" novalidate>
-  {{ form.hidden_tag() }}
-  {{ field(form.email, autocomplete="email") }}
-  {{ field(form.display_name, autocomplete="nickname") }}
-  {{ field(form.password, hint="At least 12 characters. A short sentence is easier to remember than a jumble.", autocomplete="new-password") }}
-  {{ field(form.confirm, autocomplete="new-password") }}
-  {{ form.submit() }}
-</form>
+<div class="panel auth-card">
+  <h1>Create an account</h1>
+  <p class="muted">Your scans and allow-list are private to you.</p>
+  <form method="post" novalidate>
+    {{ form.hidden_tag() }}
+    {{ field(form.email, autocomplete="email") }}
+    {{ field(form.display_name, autocomplete="nickname") }}
+    {{ field(form.password, hint="At least 12 characters. A short sentence is easier to remember than a jumble.", autocomplete="new-password") }}
+    {{ field(form.confirm, autocomplete="new-password") }}
+    <div class="form-actions">{{ form.submit(class_="button button--lg") }}</div>
+  </form>
+</div>
+<p class="muted">Already registered? <a href="{{ url_for('auth.login') }}">Log in</a>.</p>
 {% endblock %}

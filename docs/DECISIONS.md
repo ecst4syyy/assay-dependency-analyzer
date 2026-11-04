@@ -200,3 +200,103 @@ flask-sqlalchemy's issue tracker as its repository. The order is now:
 Forge links are trimmed to the repository root (GitLab is cut at `/-/`
 because of nested groups). Only plain http(s) URLs without credentials are
 kept, because the UI will render them as links.
+
+## D-25 — A 404 from a downloads API means "no data", not zero
+pypistats only picks up a package a day or so after its first upload, and it
+answers 404 until then. Treating that as "0 downloads" would turn a gap in
+their data into evidence against the package. So any 404, error or odd body
+returns None, and LOW_DOWNLOADS is skipped (same rule as D-10). A real `0` from
+npm is kept as 0.
+
+## D-26 — Typosquat distance: OSA, with minimum name lengths
+The spec says "Levenshtein distance 1–2 from a top-1000 package". Applied
+literally, that has two problems:
+- **Short names all look alike.** `ms`, `qs`, `mz` and `sx` are real
+  packages within two edits of each other.
+- **Distance 2 on long names catches siblings, not typos.**
+  `mypy-boto3-sqs` vs `mypy-boto3-s3`, `jaxlib` vs `joblib`.
+
+Instead of guessing, the options were measured against two sets:
+- **False positives:** PyPI packages ranked 1001–3000. They are all real,
+  so any flag is wrong.
+- **Recall:** 32 historical malicious typosquat names from public incident
+  reports, such as the 2017 PyPI batch, `colourama`, `python3-dateutil` and
+  the 2017 npm "hacktask" batch with `crossenv` and `mongose`.
+
+| Distance | Min length d1 / d2 | False positives | Recall |
+|---|---|---|---|
+| Levenshtein | 4 / 6 | 89 / 2000 (4.5%) | 23 / 32 |
+| Levenshtein | 4 / 9 | 48 / 2000 (2.4%) | 18 / 32 |
+| **OSA** | **4 / 9** | **48 / 2000 (2.4%)** | **24 / 32** |
+| OSA | 4 / off | 29 / 2000 (1.4%) | 23 / 32 |
+
+**Decision:** OSA distance, which is Levenshtein plus adjacent
+transposition, so `reqeusts` and `djnago` are one edit. Distance 1 needs a
+4+ character name and distance 2 a 9+ character one. Compared with the
+literal reading, this halves false positives and slightly improves recall.
+When two popular packages are equally close, the more popular one wins.
+**Still missed:** suffix variants like `jquery.js` and `nodemailer.js`.
+LLM_PATTERN's language-suffix rule covers those when the base is popular.
+**Known false positives:** real siblings one edit apart, like `pypdf2`/`pypdf`,
+`markdown2`/`markdown` and `motor`/`moto`. That's what the allow-list is for,
+and they belong in the evaluation's error discussion.
+
+## D-27 — Popular packages are exempt from LLM_PATTERN
+`aws-sdk`, `python-utils` and `google-api-core` match the "generic suffix"
+pattern, but they're real and heavily used. Flagging them would mostly teach
+users to ignore the signal, so any name on the popular list is skipped.
+Scoped npm names are matched on the part after the scope, so
+`@acme/smart-logger` is checked as `smart-logger`. The `-py`/`-js`/`-node`
+pattern only fires when the base name is itself popular (as the spec says).
+
+## D-28 — How the top-packages list was built
+- **PyPI:** the first 1000 rows of Hugo van Kemenade's top-pypi-packages
+  dataset (30-day downloads from PyPI's public BigQuery tables; the copy used
+  was updated 2026-11-01).
+- **npm:** there is no equivalent public ranking, so the list was built from
+  npm's own APIs:
+  1. Query the registry search API (which reports monthly downloads) across
+     about 150 broad keywords.
+  2. Keyword search misses packages nobody searches for but everybody
+     installs (`inherits`, `brace-expansion`), so the dependency lists of the
+     top results were followed and their counts fetched from
+     `api.npmjs.org/downloads`.
+  3. Repeat until the top 1000 stopped changing much. Round one added 116
+     names, round two 34, and rank 1000 sits at about 205 million
+     downloads a month.
+  4. Add a supplement. A ranking by downloads is dominated by transitive
+     dependencies: `cross-env` came out at #1597, and `nodemon`, `mongoose`
+     and `bcrypt` weren't in it at all. Those are exactly the names people
+     type, and so the names squatters copy. 109 commonly hand-installed
+     packages were checked against `api.npmjs.org/downloads`, and the 105
+     above 5 million downloads a month were appended after rank 1000.
+
+  Ranks near 1000 are approximate, but every name in the list is genuinely
+  popular, which is all a typosquat check needs.
+
+The file records its sources and date. It's committed so the app and tests
+work offline (SPEC §7.4). Refreshing it is a manual job; the app itself
+never fetches it.
+
+## D-29 — Visual design built for the strict CSP
+The CSP from Slice 2 (`default-src 'self'`, no `unsafe-inline`) rules out:
+- inline `style` attributes;
+- inline scripts;
+- Google Fonts and CDNs;
+- Tailwind's runtime.
+
+The design system therefore follows these rules:
+- **Plain CSS with custom-property tokens** in one file. No new
+  dependency, no build step.
+- **Bars and meters are SVGs** sized with `width` attributes, which CSP
+  allows, instead of inline `style="width:…"`.
+- **System font stacks**, so there's no font download and no third-party
+  request.
+- **Dark mode** through `prefers-color-scheme`, with a manual toggle stored
+  in localStorage. A tiny `theme.js` runs in `<head>` before first paint so
+  a dark-mode user doesn't get a white flash. It's a separate file, because
+  an inline script would be blocked.
+
+**Alternative:** Tailwind with a build step. It would mean adding Node
+tooling to a Python project and a dependency that isn't approved, for no
+user-visible gain.

@@ -1,0 +1,8 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 32 32" fill="none">
+  <title>Assay</title>
+  <!-- An assay flask: a narrow neck, a wide base, and a check where the sample sits. -->
+  <path d="M12 3h8M13 3v8.2L5.6 24.4A3 3 0 0 0 8.2 29h15.6a3 3 0 0 0 2.6-4.6L19 11.2V3"
+        stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/>
+  <path d="M11.5 21.2l3 3 6-6.2" stroke="currentColor" stroke-width="2.4"
+        stroke-linecap="round" stroke-linejoin="round"/>
+</svg>
