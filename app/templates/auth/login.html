@@ -1,17 +1,14 @@
 {% extends "base.html" %}
-{% from "macros/forms.html" import field %}
+{% from "macros/forms.html" import field, show_password %}
 {% block title %}Log in{% endblock %}
-{% block container_class %}container--narrow{% endblock %}
+{% block main_class %}narrow{% endblock %}
 {% block content %}
-<div class="panel auth-card">
-  <h1>Welcome back</h1>
-  <p class="muted">Log in to scan packages and see your history.</p>
-  <form method="post" novalidate>
-    {{ form.hidden_tag() }}
-    {{ field(form.email, autocomplete="username") }}
-    {{ field(form.password, autocomplete="current-password") }}
-    <div class="form-actions">{{ form.submit(class_="button button--lg") }}</div>
-  </form>
-</div>
-<p class="muted">No account yet? <a href="{{ url_for('auth.register') }}">Create one</a>.</p>
+<h1>Log in</h1>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, autocomplete="username") }}
+  {{ field(form.password, autocomplete="current-password") }}
+  {{ show_password() }}
+  <div class="actions">{{ form.submit(class_="button") }}</div>
+</form>
 {% endblock %}

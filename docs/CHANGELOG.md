@@ -212,3 +212,66 @@ Dated entries per slice: what was built, what was decided, what was deferred.
     wouldn't actually make.
 - **Deferred:** the scan, results, history, dashboard and allow-list pages
   themselves come in Slices 7–8 and will reuse these components.
+
+## 2027-01-01 — Slice 6: Vulnerability layer
+- **Built:** `app/services/osv.py`.
+  - `build_query()` picks the version to check (D-30).
+  - `check_packages()` batches the lookups, follows pages, and fetches each
+    advisory once, eight at a time.
+  - GHSA and PYSEC records for the same issue are merged, withdrawn ones are
+    dropped, and malware is flagged (D-32).
+  - Every result says whether it is complete, so a failed lookup can't pass
+    for a clean one.
+- **Built:** `app/services/cvss.py` (v3 base score, D-31),
+  `app/services/epss.py` (D-34) and `app/services/kev.py` with
+  `flask sync-kev` (D-35). The sync also runs when the container starts; a
+  failure there is only a warning. Scans read the local table.
+- **Changed:** `app/services/http.py` has a second guarded session with a
+  1-hour cache for vulnerability data (D-33).
+- **Spec updated:** §6 (versions, paging, EPSS row limit, caching) and §7.2
+  (`MALICIOUS`, `VULN_SEVERE`, `VULN_MINOR`, which version is checked).
+- **Checked against the real APIs:** current django and chalk are clean;
+  django 3.2.0 has 44 advisories; chalk 5.6.1, crossenv and event-stream 3.3.6
+  are flagged as malicious; 1883 KEV entries load.
+- **Found while testing:**
+  - fetching about 90 advisories one at a time took 29 s, hence the small
+    thread pool (60 now take about 3 s);
+  - OSV sometimes stalls on a single request until the 10 s timeout. The
+    result is then marked incomplete.
+- **Tests:** `test_osv.py`, `test_epss.py`, `test_cvss.py` and
+  `tests/integration/test_kev.py`, including empty batches, partial failures,
+  bad feeds and outages with an expired cache.
+- **Deferred:** nothing calls these yet; scoring and the scanner are Slice 7.
+  A daily cron entry for `flask sync-kev` still has to be set up on the host.
+
+## 2027-01-01 — Catch-up before Slice 7
+- **Parser:** reads `npx`, `bunx`, `pnpm dlx`, `yarn dlx`, `npm exec`, `uvx`,
+  `uv tool run/install` and `pipx run/install` (D-37), and Markdown lists of
+  names (D-38). Found while testing: a URL in a list was read as a package
+  called `https`.
+- **Parser limit:** at most 2000 requirement lines are parsed. A file of 120,000
+  one-letter lines used to take about a second; now the result is marked
+  truncated instead.
+- **MySQL 8.4 LTS** replaces 8.0, which is out of support (D-36).
+- **CI:** tests, linters, bandit, pip-audit, a migration check on real MySQL,
+  CodeQL and Dependabot (D-39).
+- **README** written: setup, rules, limitations.
+- **Deferred:** `npm create` and `npm init` names.
+
+## 2027-01-01 — Minimal frontend
+- **Rebuilt:** stylesheet, scripts, base layout, landing, login, register and
+  error pages (D-40).
+- **Built:** the scan form, results and history pages. Results and history read
+  real data, filtered by owner in the query. Admins can open any scan, and that
+  is recorded as `ADMIN_VIEW_SCAN` (D-11).
+- **Built:** `flask seed-demo`, brought forward from Slice 10 so the pages can
+  be seen before the scanner exists.
+- **Fixed:** logging in led to a 404 page, as did three navigation links. A test
+  now follows every link in the navigation.
+- **Also:** foreign keys enforced on SQLite (D-41); at most 2000 install
+  commands of each kind are parsed.
+- **Checked in Chrome:** light and dark themes, desktop and phone width,
+  keyboard use of the tabs, form errors.
+- **Deferred:** the scan button is disabled until the scanner exists (Slice 7).
+  Export, the clean install command and the dashboard are not in the new design
+  yet.

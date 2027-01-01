@@ -86,6 +86,8 @@ class BaseConfig:
     # Relative names are resolved inside the Flask instance folder.
     HTTP_CACHE_NAME = os.environ.get("HTTP_CACHE_NAME", "http_cache")
     HTTP_CACHE_TTL = timedelta(hours=24)
+    # Advisories change faster than package metadata (DECISIONS D-33).
+    HTTP_VULN_CACHE_TTL = timedelta(hours=1)
 
     KEV_FEED_URL = (
         "https://www.cisa.gov/sites/default/files/feeds/" "known_exploited_vulnerabilities.json"

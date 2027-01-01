@@ -2,7 +2,8 @@
 
 import logging
 
-from flask import current_app, jsonify, render_template
+from flask import current_app, jsonify, redirect, render_template, url_for
+from flask_login import current_user
 from sqlalchemy import text
 from sqlalchemy.exc import SQLAlchemyError
 
@@ -14,6 +15,8 @@ log = logging.getLogger(__name__)
 
 @bp.get("/")
 def index():
+    if current_user.is_authenticated:
+        return redirect(url_for("scan.new"))
     return render_template("main/index.html")
 
 

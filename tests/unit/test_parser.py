@@ -142,6 +142,96 @@ def test_duplicates_are_merged_and_a_later_version_fills_the_gap():
     assert result.packages == [PackageRef("pypi", "requests", "2.31.0")]
 
 
+RUNNER_CASES = [
+    ("npx create-react-app my-app", npm("create-react-app")),
+    ("npx -y react-codeshift src/", npm("react-codeshift")),
+    ("npx @angular/cli@17.1.0 new app", npm("@angular/cli")),
+    ("npx --package typescript tsc --init", npm("typescript")),
+    ("npx -p typescript -p ts-node ts-node a.ts", npm("typescript", "ts-node")),
+    ("npx --package=cowsay cowsay hi", npm("cowsay")),
+    ("bunx cowsay hi", npm("cowsay")),
+    ("pnpm dlx shx ls", npm("shx")),
+    ("yarn dlx shx ls", npm("shx")),
+    ("npm exec -- shx ls", npm("shx")),
+    ("npx github:user/repo", []),
+    ("npx ./local.js", []),
+    ("npx user/repo", []),
+    ("uvx ruff check .", pypi("ruff")),
+    ("uvx --from httpie http example.com", pypi("httpie")),
+    ("uvx --with pandas --from=jupyterlab jupyter lab", pypi("pandas", "jupyterlab")),
+    ("uvx --with pandas ipython -c x", pypi("pandas", "ipython")),
+    ("uvx --python 3.12 black .", pypi("black")),
+    ("uv tool run ruff check", pypi("ruff")),
+    ("uv tool install ruff", pypi("ruff")),
+    ("pipx run cowsay moo", pypi("cowsay")),
+    ("pipx run --spec httpie http", pypi("httpie")),
+    ("pipx install black poetry", pypi("black", "poetry")),
+    ("pipx install --python 3.12 black", pypi("black")),
+    ("Run `npx eslint .` now", npm("eslint")),
+    ("npx lets you run packages.\nuvx is the same for Python.", []),
+    ("You can use npx to run things.", []),
+    ("`npx` is a tool", []),
+]
+
+
+@pytest.mark.parametrize("text,expected", RUNNER_CASES)
+def test_run_without_installing_commands(text, expected):
+    assert names(parse_text(text)) == expected
+
+
+def test_too_many_lines_are_reported_as_truncated():
+    result = parse_requirements("requests\n" * 2001 + "flask\n")
+    assert names(result) == pypi("requests") and result.truncated
+    assert not parse_requirements("requests\n" * 2000).truncated
+
+
+def test_too_many_commands_are_reported_as_truncated():
+    result = parse_text("npx left-pad\n" * 2001 + "npx zod\n")
+    assert names(result) == npm("left-pad") and result.truncated
+
+
+def test_runner_versions():
+    assert parse_text("uvx ruff@0.5.0 .").packages == [PackageRef("pypi", "ruff", "0.5.0")]
+    assert parse_text("uvx ruff@latest .").packages == [PackageRef("pypi", "ruff", None)]
+    assert parse_text("npx eslint@9.1.0 .").packages == [PackageRef("npm", "eslint", "9.1.0")]
+
+
+LIST_CASES = [
+    ("- requests\n- flask", ["requests", "flask"]),
+    ("Good choices:\n\n* requests\n* flask\n\nLet me know!", ["requests", "flask"]),
+    ("1. numpy\n2) pandas", ["numpy", "pandas"]),
+    ("- `requests` - HTTP\n- `flask`: web", ["requests", "flask"]),
+    ("1. **Requests** \u2013 HTTP library\n2. **Flask**: web", ["requests", "flask"]),
+    ("- **`requests`**: HTTP", ["requests"]),
+    ("- requests (HTTP)\n- flask, for web", ["requests", "flask"]),
+    ("  - requests\n\u2022 flask", ["requests", "flask"]),
+    ("- Fast and easy to use\n- requests", ["requests"]),
+    ("- https://example.com/x\n- ../etc/passwd\n- requests", ["requests"]),
+]
+
+
+@pytest.mark.parametrize("text,expected", LIST_CASES)
+def test_markdown_lists(text, expected):
+    assert names(parse_text(text)) == pypi(*expected)
+
+
+def test_markdown_list_versions_and_npm():
+    assert parse_text("- flask==3.0.0\n- rich>=13").packages == [
+        PackageRef("pypi", "flask", "3.0.0"),
+        PackageRef("pypi", "rich", None),
+    ]
+    result = parse_text("- `@types/node`\n- zod@3.22.4 - validation", ecosystem="npm")
+    assert result.packages == [
+        PackageRef("npm", "@types/node", None),
+        PackageRef("npm", "zod", "3.22.4"),
+    ]
+
+
+def test_bullets_are_ignored_when_there_is_a_real_command():
+    text = "pip install requests\n\n- Simple\n- **Performance**: good"
+    assert names(parse_text(text)) == pypi("requests")
+
+
 def test_bare_list_uses_the_chosen_ecosystem():
     assert names(parse_text("express\nlodash@4.17.21", ecosystem="npm")) == npm("express", "lodash")
 
@@ -345,15 +435,38 @@ def test_results_are_capped_at_200():
         "import " + "a, " * 80_000 + "!",
         "from " + "a." * 120_000 + " import",
         ("import " + "x " * 600 + "from ") * 200,
+        "- " * 120_000,
+        "- a\n" * 60_000,
+        "a\n" * 120_000,
+        "- a" + " " * 200_000 + "b",
+        "- " + "**" * 120_000,
+        "npx -p " * 35_000,
+        "npx -p a\n" * 28_000,
     ],
-    ids=["backticks", "ampersands", "dashes", "quotes", "import-list", "dotted-from", "js-from"],
+    ids=[
+        "backticks",
+        "ampersands",
+        "dashes",
+        "quotes",
+        "import-list",
+        "dotted-from",
+        "js-from",
+        "bullets",
+        "many-items",
+        "many-lines",
+        "spaces",
+        "stars",
+        "runner-flags",
+        "many-runners",
+    ],
 )
 def test_pathological_input_stays_fast(text):
     import time
 
-    start = time.perf_counter()
+    # CPU time, so a busy machine can't fail the test.
+    start = time.process_time()
     parse_text(text[: 256 * 1024])
-    assert time.perf_counter() - start < 0.5
+    assert time.process_time() - start < 0.5
 
 
 # ---- helpers ----

@@ -1,4 +1,4 @@
--- Assay — MySQL 8.0 schema
+-- Assay — MySQL 8.4 schema
 -- Reference DDL. SQLAlchemy models must match this; migrations are generated
 -- with Flask-Migrate. This file exists so the schema can be reviewed and
 -- included in the coursework report.
@@ -103,7 +103,7 @@ CREATE TABLE advisories (
     finding_id    BIGINT UNSIGNED NOT NULL,
     osv_id        VARCHAR(64)     NOT NULL,   -- GHSA-..., PYSEC-..., MAL-...
     cve_id        VARCHAR(32)         NULL,
-    is_malicious  TINYINT(1)      NOT NULL DEFAULT 0,  -- true when osv_id starts with MAL-
+    is_malicious  TINYINT(1)      NOT NULL DEFAULT 0,  -- MAL- record, or advisory tagged CWE-506
     severity      VARCHAR(16)         NULL,   -- LOW / MODERATE / HIGH / CRITICAL
     cvss_score    DECIMAL(3,1)        NULL,
     epss_score    DECIMAL(9,8)        NULL,   -- 0.00000000 - 1.00000000

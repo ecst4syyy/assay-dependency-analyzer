@@ -1,7 +1,7 @@
 from flask import current_app
 from flask_wtf import FlaskForm
-from wtforms import EmailField, PasswordField, StringField, SubmitField
-from wtforms.validators import DataRequired, EqualTo, Length, Optional, Regexp, ValidationError
+from wtforms import EmailField, PasswordField, SubmitField
+from wtforms.validators import DataRequired, EqualTo, Length, Regexp, ValidationError
 
 from app.services.passwords import MAX_PASSWORD_LENGTH, password_problems
 
@@ -18,7 +18,6 @@ class RegisterForm(FlaskForm):
             Regexp(EMAIL_PATTERN, message="Enter a valid email address."),
         ],
     )
-    display_name = StringField("Display name (optional)", validators=[Optional(), Length(max=100)])
     password = PasswordField("Password", validators=[DataRequired()])
     confirm = PasswordField(
         "Confirm password",

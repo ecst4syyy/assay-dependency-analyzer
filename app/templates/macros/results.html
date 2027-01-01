@@ -1,0 +1,41 @@
+{% macro badge(verdict) %}<span class="badge badge-{{ verdict }}">{{ verdict | capitalize }}</span>{% endmacro %}
+
+{# One package. Everything here came from a registry or an advisory database, so
+   it is untrusted: autoescaped, cut short, and links carry no referrer. #}
+{% macro finding_row(f, open=False) %}
+{% set main = f.main_signal %}
+<details class="finding" data-verdict="{{ f.verdict }}"{% if open %} open{% endif %}>
+  <summary>
+    {{ badge(f.verdict) }}
+    <span><span class="finding__name">{{ f.name }}</span>
+      <span class="muted small">{{ "PyPI" if f.ecosystem == "pypi" else "npm" }}{% if f.requested_version %} {{ f.requested_version }}{% endif %}</span></span>
+    <span class="finding__toggle"></span>
+    <span class="finding__reason">{{ main.explanation if main else "No warning signs found." }}</span>
+  </summary>
+  <div class="finding__body">
+    <ul class="signals">
+      {% for s in f.signals %}
+      <li><span class="weight">{{ "%+d" | format(s.weight) if s.weight else 0 }}</span><span>{{ s.explanation }}</span></li>
+      {% endfor %}
+      <li class="total"><span class="weight">{{ f.score }}</span><span>Risk score. 25 is Caution, 60 is Danger.</span></li>
+    </ul>
+    {% if f.advisories %}
+    <ul class="advisories small">
+      {% for a in f.advisories %}
+      <li><span class="mono">{{ a.cve_id or a.osv_id }}</span>
+        <span class="muted">{% if a.severity %}{{ a.severity | capitalize }}{% endif %}{% if a.epss_score is not none %} · {{ "%.1f" | format(a.epss_score * 100) }}% exploit chance{% endif %}{% if a.kev_listed %} · known to be exploited{% endif %}</span>
+        {% if a.summary %}<br>{{ a.summary[:500] }}{% endif %}</li>
+      {% endfor %}
+    </ul>
+    {% endif %}
+    {% if f.exists_flag %}
+    <dl class="meta">
+      {% if f.first_published %}<dt>First published</dt><dd>{{ f.first_published | day }}</dd>{% endif %}
+      {% if f.release_count is not none %}<dt>Releases</dt><dd>{{ "{:,}".format(f.release_count) }}</dd>{% endif %}
+      {% if f.monthly_downloads is not none %}<dt>Downloads last month</dt><dd>{{ "{:,}".format(f.monthly_downloads) }}</dd>{% endif %}
+      {% if f.repo_url %}<dt>Source</dt><dd><a href="{{ f.repo_url }}" rel="noopener noreferrer nofollow">{{ f.repo_url }}</a></dd>{% endif %}
+    </dl>
+    {% endif %}
+  </div>
+</details>
+{% endmacro %}

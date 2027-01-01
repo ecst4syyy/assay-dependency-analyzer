@@ -19,6 +19,10 @@ from packaging.requirements import InvalidRequirement, Requirement
 
 ECOSYSTEMS = ("pypi", "npm")
 MAX_PACKAGES = 200
+# Requirement lines parsed per input. Far more than any real file has, but it
+# stops 100,000 one-letter lines from tying up a thread.
+MAX_REQUIREMENT_LINES = 2000
+MAX_COMMANDS = 2000  # of each kind, for the same reason
 MAX_INPUT_BYTES = 256 * 1024
 MAX_JSON_DEPTH = 20
 ALLOWED_UPLOAD_SUFFIXES = (".txt", ".json")
@@ -51,13 +55,47 @@ PIP_RE = re.compile(
     re.IGNORECASE | re.MULTILINE,
 )
 PY_TOOL_RE = re.compile(
-    _CMD_START + r"(?:(?:poetry|uv|pdm)[ \t]+add|pipenv[ \t]+install)\b" + _CMD_ARGS,
+    _CMD_START
+    + r"(?:(?:poetry|uv|pdm)[ \t]+add|(?:pipenv|pipx|uv[ \t]+tool)[ \t]+install)\b"
+    + _CMD_ARGS,
     re.IGNORECASE | re.MULTILINE,
 )
 NPM_RE = re.compile(
     _CMD_START + r"(?:npm[ \t]+(?:install|i|add)|yarn[ \t]+(?:global[ \t]+)?add|"
     r"pnpm[ \t]+(?:add|install|i)|bun[ \t]+(?:add|install|i))\b" + _CMD_ARGS,
     re.IGNORECASE | re.MULTILINE,
+)
+
+# Runners download a package and execute it straight away, so a made-up name is
+# at its most dangerous here. Only the first argument is a package; the rest
+# belongs to the program being run.
+NPX_RE = re.compile(
+    _CMD_START + r"(?:npx|bunx|(?:pnpm|yarn)[ \t]+dlx|npm[ \t]+exec)[ \t]" + _CMD_ARGS,
+    re.IGNORECASE | re.MULTILINE,
+)
+UVX_RE = re.compile(
+    _CMD_START + r"(?:uvx|uv[ \t]+tool[ \t]+run|pipx[ \t]+run)[ \t]" + _CMD_ARGS,
+    re.IGNORECASE | re.MULTILINE,
+)
+# "npx lets you run..." at the start of a sentence is not a command.
+RUNNER_PROSE = frozenset(
+    """a also an and are can comes creates does downloads executes for from has installs is it
+    lets makes may or runs should the then this to was which will with works""".split()
+)
+# Flags that name the package themselves: `npx -p typescript tsc`.
+NPX_PACKAGE_FLAGS = frozenset({"-p", "--package"})
+UVX_PACKAGE_FLAGS = frozenset({"--from", "--spec"})
+UVX_EXTRA_FLAGS = frozenset({"--with"})  # installed as well as the main package
+
+# One entry of a Markdown list: "- requests", "2. `flask` - web framework",
+# "* **numpy**: arrays". The name must be all there is before the separator,
+# so "- Fast and easy to use" doesn't match.
+LIST_ITEM_RE = re.compile(
+    r"^[ \t]*(?:[-*+\u2022]|\d{1,3}[.)])[ \t]+(?P<item>.*\S)[ \t]*$", re.MULTILINE
+)
+LIST_NAME_RE = re.compile(
+    r"^(?P<mark>\*\*`|`|\*\*|__|)(?P<spec>[^\s`*:,(]+)(?:`\*\*|`|\*\*|__|)"
+    r"(?:[ \t]*(?::(?!//)|[(,]).*|[ \t]+[-\u2013\u2014].*|)$"
 )
 
 # Flags whose next token is a value, not a package.
@@ -68,7 +106,7 @@ PIP_VALUE_FLAGS = frozenset(
         "--prefix", "--root", "--src", "--upgrade-strategy", "--python-version",
         "--platform", "--only-binary", "--no-binary", "--progress-bar", "--log",
         "--cache-dir", "--trusted-host", "--proxy", "--retries", "--timeout",
-        "--group", "-G", "--source",
+        "--group", "-G", "--source", "--python", "--pip-args",
     }
 )  # fmt: skip
 NPM_VALUE_FLAGS = frozenset({"--registry", "--prefix", "--tag", "-w", "--workspace", "--cache"})
@@ -288,8 +326,60 @@ def _parse_npm_args(collector, args):
         if _looks_like_location(token) or ("/" in token and not token.startswith("@")):
             collector.reject()  # user/repo GitHub shorthand, paths
             continue
-        name, version = _split_npm_token(token)
-        collector.add("npm", name, _exact_npm_version(version))
+        _add_npm_token(collector, token)
+
+
+def _add_npm_token(collector, token):
+    name, version = _split_npm_token(token)
+    collector.add("npm", name, _exact_npm_version(version))
+
+
+def _add_runner_token(collector, ecosystem, token):
+    if _looks_like_location(token) or ("/" in token and not token.startswith("@")):
+        collector.reject()
+    elif ecosystem == "npm":
+        _add_npm_token(collector, token)
+    else:
+        # uvx writes versions as ruff@0.5.0 or ruff@latest.
+        name, at, version = token.partition("@")
+        exact = at and version[:1].isdigit()
+        _add_pypi_requirement(collector, f"{name}=={version}" if exact else name)
+
+
+def _parse_runner_args(collector, ecosystem, args):
+    """npx/uvx style: the package is the first argument, or named by a flag."""
+    if ecosystem == "npm":
+        package_flags, extra_flags, value_flags = NPX_PACKAGE_FLAGS, frozenset(), NPM_VALUE_FLAGS
+    else:
+        package_flags, extra_flags, value_flags = (
+            UVX_PACKAGE_FLAGS,
+            UVX_EXTRA_FLAGS,
+            PIP_VALUE_FLAGS,
+        )
+    named_by_flag = False
+    tokens = iter(_tokens(args))
+    for token in tokens:
+        if token.startswith("-"):
+            flag, has_value, value = token.partition("=")
+            if flag in package_flags or flag in extra_flags:
+                value = value if has_value else next(tokens, "")
+                if value:
+                    _add_runner_token(collector, ecosystem, value)
+                named_by_flag = named_by_flag or flag in package_flags
+            elif flag in value_flags and not has_value:
+                next(tokens, None)
+            continue
+        if not named_by_flag and token.lower() not in RUNNER_PROSE:
+            _add_runner_token(collector, ecosystem, token)
+        return
+
+
+def _parse_npx_args(collector, args):
+    _parse_runner_args(collector, "npm", args)
+
+
+def _parse_uvx_args(collector, args):
+    _parse_runner_args(collector, "pypi", args)
 
 
 def _js_spec_to_package(spec):
@@ -308,10 +398,15 @@ def _js_spec_to_package(spec):
 
 def _parse_requirements_into(collector, text):
     joined = re.sub(r"\\\r?\n", " ", text)  # line continuations
+    parsed = 0
     for raw_line in joined.splitlines():
         line = re.split(r"(?:^|\s)#", raw_line, maxsplit=1)[0].strip()
         if not line or line.startswith("-"):
             continue  # blank, comment, or an option such as -r / -e / --hash
+        if parsed >= MAX_REQUIREMENT_LINES or collector.result.truncated:
+            collector.result.truncated = True
+            return
+        parsed += 1
         line = re.split(r"\s+--?[A-Za-z]", line, maxsplit=1)[0].strip()  # per-line options
         if _looks_like_location(line):
             collector.reject()
@@ -369,12 +464,19 @@ def _parse_package_json_into(collector, data):
 
 
 def _scan_free_text(collector, text):
-    for match in PIP_RE.finditer(text):
-        _parse_pip_args(collector, match.group("args"))
-    for match in PY_TOOL_RE.finditer(text):
-        _parse_pip_args(collector, match.group("args"))
-    for match in NPM_RE.finditer(text):
-        _parse_npm_args(collector, match.group("args"))
+    handlers = (
+        (PIP_RE, _parse_pip_args),
+        (PY_TOOL_RE, _parse_pip_args),
+        (NPM_RE, _parse_npm_args),
+        (NPX_RE, _parse_npx_args),
+        (UVX_RE, _parse_uvx_args),
+    )
+    for pattern, parse_args in handlers:
+        for count, match in enumerate(pattern.finditer(text)):
+            if count >= MAX_COMMANDS:
+                collector.result.truncated = True
+                break
+            parse_args(collector, match.group("args"))
 
     for module in _python_imports(text):
         distribution = import_to_distribution(module)
@@ -407,14 +509,25 @@ def _python_imports(text):
         yield module
 
 
+def _markdown_list(text):
+    """Names from a Markdown list, or None if the text has no list."""
+    items = [m.group("item") for m in LIST_ITEM_RE.finditer(text)]
+    if not items:
+        return None
+    return [m.group("spec") for m in map(LIST_NAME_RE.match, items) if m]
+
+
 def _parse_bare_lines(collector, text, ecosystem):
     """A plain list of names, one per line (used when nothing else matched)."""
+    listed = _markdown_list(text)
+    if listed is not None:
+        # Everything outside the list items is the sentence around the list.
+        text = "\n".join(listed)
     if ecosystem == "npm":
         for raw_line in text.splitlines():
             line = raw_line.split("#", 1)[0].strip().strip(",")
             if line:
-                name, version = _split_npm_token(line)
-                collector.add("npm", name, _exact_npm_version(version))
+                _add_npm_token(collector, line)
     else:
         _parse_requirements_into(collector, text)
 

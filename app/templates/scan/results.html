@@ -1,0 +1,25 @@
+{% extends "base.html" %}
+{% from "macros/results.html" import finding_row %}
+{% block title %}Scan results{% endblock %}
+{% block content %}
+<h1>{{ scan.package_count }} package{{ "" if scan.package_count == 1 else "s" }} checked</h1>
+<p class="muted">{{ scan.label }} · <time datetime="{{ scan.created_at.isoformat() }}Z">{{ scan.created_at | day }}</time></p>
+{% if scan.status != "complete" %}
+<div class="flash" role="status">{{ "This scan failed. Please try again." if scan.status == "failed" else "This scan hasn't finished yet." }}</div>
+{% endif %}
+{% if counts | length > 1 %}
+<fieldset class="filters" data-filters hidden>
+  <legend class="visually-hidden">Show packages by verdict</legend>
+  <label><input type="radio" name="verdict" value="all" checked> All</label>
+  {% for verdict, count in counts %}
+  <label><input type="radio" name="verdict" value="{{ verdict }}"> {{ count }} {{ verdict | capitalize }}</label>
+  {% endfor %}
+</fieldset>
+{% endif %}
+{% if findings %}
+<div class="findings">
+  {% for f in findings %}{{ finding_row(f, open=findings | length == 1) }}{% endfor %}
+</div>
+{% endif %}
+<div class="actions"><a class="button" href="{{ url_for('scan.new') }}">New scan</a></div>
+{% endblock %}

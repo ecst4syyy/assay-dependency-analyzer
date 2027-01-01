@@ -1,0 +1,27 @@
+{% extends "base.html" %}
+{% from "macros/results.html" import badge %}
+{% block title %}History{% endblock %}
+{% block content %}
+<h1>History</h1>
+{% if page.items %}
+<ul class="scans">
+  {% for scan in page.items %}
+  <li><a href="{{ url_for('scan.results', scan_id=scan.id) }}">
+    {{ badge(scan.worst_verdict or "unknown") }}
+    <span class="scans__label">{{ scan.label }} <span class="muted small">{{ scan.package_count }} package{{ "" if scan.package_count == 1 else "s" }}</span></span>
+    <time class="muted small" datetime="{{ scan.created_at.isoformat() }}Z">{{ scan.created_at | day }}</time>
+  </a></li>
+  {% endfor %}
+</ul>
+{% if page.pages > 1 %}
+<nav class="pagination" aria-label="Pages">
+  <span>{% if page.has_prev %}<a href="{{ url_for('scan.history', page=page.prev_num) }}" rel="prev">Newer</a>{% endif %}</span>
+  <span class="muted small">Page {{ page.page }} of {{ page.pages }}</span>
+  <span>{% if page.has_next %}<a href="{{ url_for('scan.history', page=page.next_num) }}" rel="next">Older</a>{% endif %}</span>
+</nav>
+{% endif %}
+{% else %}
+<p>You haven't scanned anything yet.</p>
+<div class="actions"><a class="button" href="{{ url_for('scan.new') }}">New scan</a></div>
+{% endif %}
+{% endblock %}

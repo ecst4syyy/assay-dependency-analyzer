@@ -23,6 +23,9 @@ Kept current as routes are added.
 | `GET /`, `GET /learn` | public | — | Static content |
 | `GET,POST /auth/register` | public | Account enumeration, weak passwords, mass sign-up | Same message whether or not the email exists; 12-char minimum + common-password list; 10/hour per IP; CSRF |
 | `GET,POST /auth/login` | public | Credential stuffing, brute force, session fixation, user enumeration via timing, open redirect via `next` | 5/min per IP; lockout after 5 failures in 15 min; dummy Argon2 verify for unknown emails; identical error for every failure; session cleared on login; `next` must be a same-site relative path |
+| `GET /scan/new` | user | — | Login required; no input is accepted yet |
+| `GET /scan/<id>` | owner or admin | IDOR, stored XSS from registry text | Owner filter in the query, 404 for anyone else; admin views audited; autoescaping, 500-character limit |
+| `GET /scan/history` | user | Seeing other users' scans | Owner filter in the query |
 | `POST /auth/logout` | user | Logout CSRF | POST-only with CSRF token |
 
 ## Cross-cutting controls
@@ -59,3 +62,13 @@ built from user input, and reads responses written by package publishers.
 | Hostile metadata (XSS via repo link or summary) | Summary collapsed and cut to 500 characters; repo URL kept only if plain http(s) | `javascript:`, `data:`, CRLF and credential URLs dropped |
 | Registry outage misread as "safe" | Anything but 200/404 → UNKNOWN; malformed JSON → UNKNOWN | 5xx, 403, 418, timeouts, connection errors, bad JSON |
 | Slow or huge responses tie up workers | 5 s connect / 10 s read timeouts; 2 retries; Retry-After not obeyed literally (D-21) | — |
+
+## Vulnerability data (Slice 6)
+
+| Threat | Control | Test |
+|---|---|---|
+| Failed or partial lookup shown as "no vulnerabilities" | Results carry `complete`; unchecked CVEs are listed separately; `last_synced()` shows a KEV list that was never loaded | `test_osv.py`, `test_epss.py`, `test_kev.py`: 5xx, timeouts, bad JSON, partial failures |
+| Outdated "all clear" served from the cache | 1-hour cache, expired answers never reused | `test_expired_answers_are_never_reused_during_an_outage` |
+| Truncated or altered KEV feed wipes the local list | Count checked before anything is changed; old data kept on any error | `test_a_bad_feed_fails_loudly_and_keeps_the_old_data` |
+| Advisory ID from a response changes the next request | Strict ID pattern before it goes into a URL; host allow-list still applies | `../../evil` as an ID |
+| Hostile advisory text | Collapsed, cut to 500 characters, wrong types ignored | `test_hostile_or_odd_fields_do_not_break_parsing` |

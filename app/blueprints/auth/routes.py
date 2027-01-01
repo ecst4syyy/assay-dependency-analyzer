@@ -26,7 +26,7 @@ def register():
         return redirect(url_for("scan.new"))
     form = RegisterForm()
     if form.validate_on_submit():
-        register_user(form.email.data, form.password.data, form.display_name.data)
+        register_user(form.email.data, form.password.data)
         # Same message whether or not the email was already registered, so the
         # form cannot be used to discover who has an account.
         flash(

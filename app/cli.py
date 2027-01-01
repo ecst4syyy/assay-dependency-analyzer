@@ -13,6 +13,8 @@ DEFAULT_TOP_PACKAGES = Path(__file__).resolve().parents[1] / "data" / "top_packa
 
 def register_cli(app):
     app.cli.add_command(sync_top_packages)
+    app.cli.add_command(sync_kev)
+    app.cli.add_command(seed_demo)
 
 
 @click.command("sync-top-packages")
@@ -35,6 +37,30 @@ def sync_top_packages(path):
             f"{ecosystem}: {added} added, {updated} updated, {removed} removed"
             + (f", {skipped} invalid names skipped" if skipped else "")
         )
+
+
+@click.command("sync-kev")
+def sync_kev():
+    """Download CISA's known-exploited list into kev_entries. Run daily."""
+    from app.services.kev import KevSyncError, sync
+
+    try:
+        result = sync()
+    except KevSyncError as exc:
+        raise click.ClickException(f"KEV sync failed, existing data kept: {exc}") from exc
+    click.echo(
+        f"kev: {result.added} added, {result.updated} refreshed, {result.removed} removed"
+        + (f", {result.skipped} invalid entries skipped" if result.skipped else "")
+    )
+
+
+@click.command("seed-demo")
+def seed_demo():
+    """Create a demo user with sample scans. Running it again starts over."""
+    from app.services.demo import seed
+
+    email, password = seed()
+    click.echo(f"Demo login: {email}\nPassword:   {password}")
 
 
 def load_top_packages(data):

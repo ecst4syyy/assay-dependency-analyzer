@@ -1,6 +1,18 @@
+{# Label, input, hint and errors, tied together for screen readers. The first
+   invalid field gets focus, so the problem is where the user already is. #}
 {% macro field(f, hint=None) %}
+  {% set described = [] %}
+  {% if hint %}{% set _ = described.append(f.id ~ "-hint") %}{% endif %}
+  {% if f.errors %}{% set _ = described.append(f.id ~ "-error") %}{% endif %}
+  {% set extra = dict(kwargs) %}
+  {% if described %}{% set _ = extra.update({"aria-describedby": described | join(" ")}) %}{% endif %}
+  {% if f.errors %}{% set _ = extra.update({"aria-invalid": "true", "autofocus": true}) %}{% endif %}
   {{ f.label }}
-  {% if f.errors %}{{ f(aria_invalid="true", **kwargs) }}{% else %}{{ f(**kwargs) }}{% endif %}
-  {% if hint %}<p class="hint">{{ hint }}</p>{% endif %}
-  {% for error in f.errors %}<p class="field-error">{{ error }}</p>{% endfor %}
+  {{ f(**extra) }}
+  {% if hint %}<p class="hint" id="{{ f.id }}-hint">{{ hint }}</p>{% endif %}
+  {% if f.errors %}<p class="field-error" id="{{ f.id }}-error">{{ f.errors | join(" ") }}</p>{% endif %}
+{% endmacro %}
+
+{% macro show_password() %}
+  <label class="check" hidden><input type="checkbox" data-show-password> Show password</label>
 {% endmacro %}

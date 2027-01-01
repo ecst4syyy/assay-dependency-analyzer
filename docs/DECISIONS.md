@@ -88,7 +88,8 @@ percent-encoded with `quote(name, safe="")`, so `@` and `/` become `%40` and
 - **Precedence:** if the registry is unreachable the verdict is `UNKNOWN`,
   *unless* the package is allow-listed (`SAFE`) or OSV has a `MAL-` record
   (`DANGER`). A positive malicious report is decisive even without registry
-  metadata.
+  metadata. (Since D-30 this needs a pinned version: with the registry down
+  and no version given, OSV isn't asked.)
 - `ALLOWLISTED` (−1000) is a plain sum, so the result is always `SAFE`.
 
 ## D-11 — Admin access to `/scan/<id>`
@@ -161,8 +162,8 @@ cheap (a 404 body is about 20 bytes).
 (even an expired one), we use it rather than reporting UNKNOWN. This mostly
 matters for the demo, where conference Wi-Fi may block a registry.
 **Trade-off:** that answer can be more than 24 hours old. Package metadata
-rarely changes in ways that move the verdict, and new advisories come from
-OSV, not from this cache.
+rarely changes in ways that move the verdict. Vulnerability data has its own
+cache, where this is switched off (D-33).
 
 ## D-21 — Retry-After is not obeyed literally
 Retries happen twice, only on 429 and 5xx, with exponential backoff. A
@@ -300,3 +301,114 @@ The design system therefore follows these rules:
 **Alternative:** Tailwind with a build step. It would mean adding Node
 tooling to a Python project and a dependency that isn't approved, for no
 user-visible gain.
+
+## D-30 — Vulnerabilities are checked for one version, not the whole history
+The spec didn't say what to ask OSV when the user gives no version. Asking
+without one returns every advisory ever filed (checked 2027-01-01):
+
+| Package | No version | Latest version |
+|---|---|---|
+| django | 341 | 0 |
+| next | 84 | 0 |
+| requests | 16 | 0 |
+
+`chalk` would even be reported as malicious, because of one compromised
+release in 2025. **Decision:**
+- A pinned version is checked as given.
+- Otherwise the latest release is checked, since that is what an install
+  command would fetch.
+- A package that doesn't exist, or that npm replaced with a security
+  placeholder, is checked without a version. Nothing installable is left, so
+  the useful question is whether the name was ever malware.
+- With the registry down and no version given, nothing is asked and the
+  result is marked incomplete.
+
+**Limitation:** a range such as `django>=3.2` is checked at the latest
+release, though an old lock file may hold something older.
+
+## D-31 — Severity: the advisory's label first, then a computed v3 score
+OSV gives CVSS vector strings, not scores, and some records have only v4.
+GitHub advisories also carry a LOW/MODERATE/HIGH/CRITICAL label, which covers
+both, so the label decides. When it is missing, the v3 base score is computed
+in `app/services/cvss.py` (about 30 lines, from the public formula) and mapped
+to the same labels. A record with neither counts as minor.
+**Alternative:** the `cvss` library. Not on the approved list, and only needed
+for v4-only records, which GitHub labels anyway.
+
+## D-32 — CWE-506 and npm placeholders count as malicious
+The `MAL-` prefix alone misses older malware: `crossenv` and `event-stream`
+have only GitHub advisories. Both are tagged CWE-506 (embedded malicious
+code), so that tag counts too. So does npm's security placeholder, which
+settles the scoring question left open in D-23.
+
+## D-33 — Vulnerability data has its own, stricter cache
+OSV answers are kept for 1 hour instead of 24, and an expired answer is never
+reused when OSV is down. A stale "no known vulnerabilities" is exactly the
+false reassurance this tool should not give. The KEV feed is never cached.
+EPSS is republished daily and stays in the normal 24-hour cache.
+
+## D-34 — EPSS batches are limited by rows as well as length
+The API returns at most 100 rows by default, while 2000 characters fit about
+130 CVE IDs. Batching on length alone would have dropped scores with no error,
+so a batch holds at most 100 CVEs.
+
+## D-35 — KEV sync replaces the whole table, but only from a sane feed
+The sync also deletes entries CISA has withdrawn. Because that could wipe the
+table if the download were cut short, a feed that is empty or whose `count`
+doesn't match its contents is refused and the old data is kept.
+`last_synced()` lets the UI tell "not listed" from "never synced".
+
+## D-36 — MySQL 8.4 LTS instead of 8.0
+MySQL 8.0 reached end of life in April 2026 and gets no more security fixes.
+The migration applies unchanged on 8.4, `flask db check` finds no drift, and a
+data volume created by 8.0 was upgraded in place without losing rows.
+**Alternative:** stay on 8.0 as first specified. Hard to defend in a project
+about vulnerable dependencies.
+
+## D-37 — `npx`, `uvx` and `pipx run` count as install commands
+They download a package and run it at once, so an invented name does the most
+harm there. Only the first argument is a package (or what `--package`, `--from`
+or `--spec` names); the rest belongs to the program. Sentences such as "npx lets
+you..." are filtered with a short word list.
+**Not covered:** `npm create X` and `npm init X`, which rewrite the name to
+`create-X`.
+
+## D-38 — Markdown lists are read only when there is nothing better
+Bulleted names (`- requests`, `1. **Flask**: web framework`) are read only if
+the text has no commands, imports or requires. Most chat answers also contain
+bullets like "**Performance**: ...", and reading those next to a real command
+would invent packages out of headings, the problem D-15 solved.
+**Trade-off:** a list of headings pasted alone is still read as names. A list
+doesn't say which registry it means, so the chosen ecosystem decides.
+
+## D-39 — CI actions pinned to commits, updates delayed a week
+GitHub Actions are pinned by commit hash because tags can be moved. Dependabot
+waits 7 days before proposing a Python or Actions release, since hijacked
+releases are usually found within days; security updates are not delayed.
+CI also runs the migration on real MySQL, which the SQLite test suite can't
+cover (the risk accepted in D-04).
+
+## D-40 — Frontend cut down to what a scan needs
+The first design had dashboard tiles, charts, cards, chips, meters and eight
+type sizes before there was anything to show in them, and its navigation led to
+404 pages. It is replaced by single-column pages, a neutral palette where only
+verdicts have colour, and a much smaller set of tokens. The
+stylesheet went from 1637 lines to under 700.
+- **Results are rows, not cards.** With up to 200 packages, a list sorted worst
+  first is quicker to scan. Each row is a `<details>` element, so it opens
+  without JavaScript.
+- **Verdict counts and the filter are one control**, not two.
+- **`light-dark()`** replaces three copies of each theme. It needs a browser
+  from mid-2024 or later.
+- **The display name field is gone** from registration, because nothing used
+  it. The column stays.
+- **The static style guide is gone.** It copied markup by hand and would have
+  drifted; `flask seed-demo` shows the real pages instead.
+
+**Alternative:** restyle the existing components. That would have kept the
+parts nobody needs yet.
+
+## D-41 — SQLite enforces foreign keys
+SQLite ignores foreign keys, and so `ON DELETE CASCADE`, unless told otherwise.
+They are now switched on for every SQLite connection, so tests and local
+development delete related rows the way MySQL does.

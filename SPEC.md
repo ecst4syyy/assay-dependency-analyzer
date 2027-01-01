@@ -45,7 +45,7 @@ Assay checks both problems in one pass and explains itself, so the user learns *
 | Language | Python 3.11+ |
 | Web framework | Flask 3.x (application-factory pattern, blueprints) |
 | Templating | Jinja2 (server-rendered) |
-| Database | MySQL 8.0 |
+| Database | MySQL 8.4 LTS |
 | ORM | SQLAlchemy 2.x + Flask-SQLAlchemy, PyMySQL driver |
 | Migrations | Flask-Migrate (Alembic) |
 | Web auth | Flask-Login (server-side sessions) |
@@ -77,16 +77,17 @@ All are free and require no API key. Every outbound host must be on a hard-coded
 | npm registry | `https://registry.npmjs.org/<name>` | GET | 404 means it does not exist. `time.created` gives first publish; `versions` gives the release count. |
 | npm downloads | `https://api.npmjs.org/downloads/point/last-month/<name>` | GET | Monthly download count. May return 429. |
 | pypistats | `https://pypistats.org/api/packages/<name>/recent` | GET | Monthly downloads for PyPI. IP rate-limited; cache for 24 h. |
-| OSV | `https://api.osv.dev/v1/querybatch` | POST | Up to 1000 queries per request. Returns **only vulnerability IDs**, not full records. |
-| OSV detail | `https://api.osv.dev/v1/vulns/<id>` | GET | Fetch full record (summary, aliases, severity) for each ID found. |
-| EPSS | `https://api.first.org/data/v1/epss?cve=CVE-1,CVE-2` | GET | Comma-separated CVE list, **max 2000 characters** including commas — batch accordingly. Scores are returned as strings; cast to float. |
+| OSV | `https://api.osv.dev/v1/querybatch` | POST | Up to 1000 queries per request. Returns **only vulnerability IDs**, not full records. Always send a version: the one the user gave, otherwise the latest release. Without one, OSV returns every advisory ever filed. The exception is a package that is missing or was taken down, where the full history is wanted. Long results are paged (`next_page_token`). |
+| OSV detail | `https://api.osv.dev/v1/vulns/<id>` | GET | Fetch full record (summary, aliases, severity) for each ID found. Severity comes as CVSS vector strings, not numbers, and some records have only CVSS v4. |
+| EPSS | `https://api.first.org/data/v1/epss?cve=CVE-1,CVE-2` | GET | Comma-separated CVE list, **max 2000 characters** including commas, and **max 100 rows per response** — batch accordingly. Scores are returned as strings; cast to float. |
 | CISA KEV | `https://www.cisa.gov/sites/default/files/feeds/known_exploited_vulnerabilities.json` | GET | One JSON file. Sync daily into the local DB; never query per-request. |
 
 ### HTTP client rules
 - Timeout: 5 s connect, 10 s read.
 - Retries: 2, with exponential backoff, only on 429/5xx.
 - Custom `User-Agent`: `Assay/1.0 (student security project; +<repo-url>)`.
-- Cache responses with `requests-cache` (24 h for metadata, 24 h for downloads).
+- Cache responses with `requests-cache` (24 h for metadata, downloads and EPSS; 1 h for OSV; never for the KEV feed).
+- An expired cached answer may stand in for package metadata during an outage, but never for OSV or KEV data.
 - Treat *any* non-200, non-404 response as "unknown", never as "safe".
 
 ---
@@ -103,6 +104,8 @@ Accept three input types:
 Extract candidate names using these patterns:
 - `pip install X Y Z` and `pip3 install ...`
 - `npm install X` / `npm i X` / `yarn add X`
+- `npx X`, `uvx X`, `pipx run X` and similar (first argument only)
+- Markdown lists of names, when the text has no commands or code
 - Python `import X` and `from X import ...` (top-level module only)
 - JS `require('X')` and `from 'X'`
 - Lines of a `requirements.txt` (parse with `packaging.requirements.Requirement`)
@@ -122,10 +125,10 @@ For each package, gather signals. Every signal carries a code, a weight, and a h
 | Code | Condition | Weight | Explanation shown |
 |---|---|---|---|
 | `NOT_FOUND` | Registry returns 404 | +100 | "This package does not exist on \<registry\>. It may have been invented by an AI model." |
-| `MALICIOUS` | OSV record ID starts with `MAL-` | +100 | "This package has been reported as malicious." |
+| `MALICIOUS` | OSV record ID starts with `MAL-`, or the advisory is tagged CWE-506 (embedded malicious code), or npm has replaced the package with a security placeholder | +100 | "This package has been reported as malicious." |
 | `KEV_LISTED` | Any CVE appears in CISA KEV | +60 | "A vulnerability in this package is on CISA's known-exploited list." |
-| `VULN_SEVERE` | OSV record with CVSS ≥ 7.0 | +30 | "Has a high-severity known vulnerability." |
-| `VULN_MINOR` | OSV record with CVSS < 7.0 or unscored | +10 | "Has a known vulnerability of lower severity." |
+| `VULN_SEVERE` | Advisory for the checked version labelled HIGH or CRITICAL, or with CVSS ≥ 7.0 if it has no label | +30 | "Has a high-severity known vulnerability." |
+| `VULN_MINOR` | Any other advisory for the checked version, including unscored ones | +10 | "Has a known vulnerability of lower severity." |
 | `EPSS_HIGH` | Max EPSS ≥ 0.10 | +25 | "Its vulnerability has an above-average predicted chance of exploitation." |
 | `AGE_VERY_NEW` | First publish < 30 days ago | +40 | "Published very recently, which is a common pattern for malicious packages." |
 | `AGE_NEW` | First publish < 180 days ago | +15 | "Published fairly recently." |
@@ -136,6 +139,8 @@ For each package, gather signals. Every signal carries a code, a weight, and a h
 | `LLM_PATTERN` | Name matches a suspicious-pattern regex | +20 | "The name follows a pattern that AI models often invent." |
 | `ALLOWLISTED` | Name on the user's private allow-list | −1000 | "You marked this as an internal package." |
 | `UNKNOWN` | Registry unreachable | +0 | "Could not be checked — try again later." (sets verdict `UNKNOWN`) |
+
+**Which version is checked:** the exact version the user gave, otherwise the latest release. The result must say which one was used. If a vulnerability lookup fails or is incomplete, the result must say so and must not be shown as "no known vulnerabilities".
 
 `LLM_PATTERN` regex seeds (document each in code):
 ```

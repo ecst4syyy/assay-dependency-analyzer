@@ -1,6 +1,9 @@
-"""The one HTTP session every outbound call goes through.
+"""The guarded HTTP sessions every outbound call goes through.
 
-It sets the timeouts, retries, User-Agent and response cache, and it refuses
+There are two, built the same way apart from caching: one for package
+metadata, and one for vulnerability data, which must be fresher (D-33).
+
+Each sets the timeouts, retries, User-Agent and response cache, and refuses
 to talk to any host that is not in config.ALLOWED_HOSTS. The host check runs
 on every request and again on every redirect, so a registry that redirects
 somewhere unexpected cannot pull us off the allow-list.
@@ -56,7 +59,7 @@ class GuardedSession(CachedSession):
         return target
 
 
-def build_session(config, cache_dir=None):
+def build_session(config, cache_dir=None, *, cache_suffix="", ttl=None, stale_if_error=True):
     retry = Retry(
         total=config["HTTP_RETRIES"],
         connect=0,
@@ -74,7 +77,7 @@ def build_session(config, cache_dir=None):
         raise_on_status=False,
     )
 
-    cache_name = config["HTTP_CACHE_NAME"]
+    cache_name = config["HTTP_CACHE_NAME"] + cache_suffix
     if cache_dir and config["HTTP_CACHE_BACKEND"] == "sqlite" and "/" not in cache_name:
         cache_name = f"{cache_dir}/{cache_name}"
 
@@ -83,14 +86,15 @@ def build_session(config, cache_dir=None):
         timeout=(config["HTTP_CONNECT_TIMEOUT"], config["HTTP_READ_TIMEOUT"]),
         cache_name=cache_name,
         backend=config["HTTP_CACHE_BACKEND"],
-        expire_after=config["HTTP_CACHE_TTL"],
+        expire_after=ttl or config["HTTP_CACHE_TTL"],
         # Only successful answers are cached. A 404 is checked again every time
         # because the case that matters most is a hallucinated name that
         # somebody has just registered.
         allowable_codes=(200,),
         allowable_methods=("GET", "POST"),
         # If a registry is down, an answer from earlier today beats "unknown".
-        stale_if_error=True,
+        # That isn't true of vulnerability data, which switches this off.
+        stale_if_error=stale_if_error,
     )
     session.headers["User-Agent"] = config["HTTP_USER_AGENT"]
     session.headers["Accept"] = "application/json"
@@ -106,7 +110,19 @@ def build_session(config, cache_dir=None):
 
 def init_http(app):
     app.extensions["http_session"] = build_session(app.config, cache_dir=app.instance_path)
+    app.extensions["http_vuln_session"] = build_session(
+        app.config,
+        cache_dir=app.instance_path,
+        cache_suffix="_vulns",
+        ttl=app.config["HTTP_VULN_CACHE_TTL"],
+        stale_if_error=False,
+    )
 
 
 def get_session():
     return current_app.extensions["http_session"]
+
+
+def get_vuln_session():
+    """For OSV and CISA: short cache, and never an expired answer."""
+    return current_app.extensions["http_vuln_session"]

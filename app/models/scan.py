@@ -51,6 +51,14 @@ class Scan(db.Model):
         order_by="Finding.id",
     )
 
+    @property
+    def label(self):
+        if self.input_type == "single":
+            return self.source_label or "One package"
+        return self.source_label or (
+            "Uploaded file" if self.input_type == "upload" else "Pasted text"
+        )
+
 
 class Finding(db.Model):
     __tablename__ = "findings"
@@ -92,6 +100,11 @@ class Finding(db.Model):
     advisories = db.relationship(
         "Advisory", cascade="all, delete-orphan", passive_deletes=True, order_by="Advisory.id"
     )
+
+    @property
+    def main_signal(self):
+        """The signal that moved the score most, shown before a result is opened."""
+        return max(self.signals, key=lambda s: abs(s.weight), default=None)
 
 
 class Signal(db.Model):

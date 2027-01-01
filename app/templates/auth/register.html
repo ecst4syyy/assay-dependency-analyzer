@@ -1,19 +1,15 @@
 {% extends "base.html" %}
-{% from "macros/forms.html" import field %}
-{% block title %}Register{% endblock %}
-{% block container_class %}container--narrow{% endblock %}
+{% from "macros/forms.html" import field, show_password %}
+{% block title %}Create account{% endblock %}
+{% block main_class %}narrow{% endblock %}
 {% block content %}
-<div class="panel auth-card">
-  <h1>Create an account</h1>
-  <p class="muted">Your scans and allow-list are private to you.</p>
-  <form method="post" novalidate>
-    {{ form.hidden_tag() }}
-    {{ field(form.email, autocomplete="email") }}
-    {{ field(form.display_name, autocomplete="nickname") }}
-    {{ field(form.password, hint="At least 12 characters. A short sentence is easier to remember than a jumble.", autocomplete="new-password") }}
-    {{ field(form.confirm, autocomplete="new-password") }}
-    <div class="form-actions">{{ form.submit(class_="button button--lg") }}</div>
-  </form>
-</div>
-<p class="muted">Already registered? <a href="{{ url_for('auth.login') }}">Log in</a>.</p>
+<h1>Create account</h1>
+<form method="post" novalidate>
+  {{ form.hidden_tag() }}
+  {{ field(form.email, autocomplete="email") }}
+  {{ field(form.password, hint="At least 12 characters. A short sentence works well.", autocomplete="new-password") }}
+  {{ field(form.confirm, autocomplete="new-password") }}
+  {{ show_password() }}
+  <div class="actions">{{ form.submit(class_="button") }}</div>
+</form>
 {% endblock %}

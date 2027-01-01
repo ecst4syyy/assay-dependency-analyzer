@@ -20,6 +20,7 @@ def create_app(config_name=None, overrides=None):
     if overrides:
         app.config.update(overrides)
     os.makedirs(app.instance_path, exist_ok=True)
+    app.jinja_env.filters["day"] = lambda when: f"{when.day} {when:%b %Y}"
 
     logging.basicConfig(
         level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"

@@ -1,0 +1,34 @@
+{% extends "base.html" %}
+{% from "macros/forms.html" import field %}
+{% block title %}New scan{% endblock %}
+{% block content %}
+<h1>New scan</h1>
+<form method="post" enctype="multipart/form-data" novalidate>
+  {{ form.csrf_token }}
+  <div data-tabs>
+    {{ form.input_type }}
+    <div class="tablist" role="tablist" aria-label="What to check" hidden>
+      <button type="button" role="tab" id="tab-paste" aria-controls="panel-paste" data-value="paste">Paste</button>
+      <button type="button" role="tab" id="tab-upload" aria-controls="panel-upload" data-value="upload">Upload</button>
+      <button type="button" role="tab" id="tab-single" aria-controls="panel-single" data-value="single">One package</button>
+    </div>
+    <div id="panel-paste" role="tabpanel" aria-labelledby="tab-paste">
+      {{ field(form.content, hint="Your text is never stored.", spellcheck="false", placeholder="pip install requests flask") }}
+    </div>
+    <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
+      {{ field(form.file, hint="Choose a file or drop it here. Up to 256 KB.", accept=".txt,.json") }}
+    </div>
+    <div id="panel-single" role="tabpanel" aria-labelledby="tab-single">
+      {{ field(form.name, autocapitalize="none", autocomplete="off", spellcheck="false") }}
+      {{ field(form.version, autocomplete="off") }}
+    </div>
+    <div data-hide-for="upload">
+      {{ field(form.ecosystem, hint="Where plain names are looked up. Commands and imports are recognised on their own.") }}
+    </div>
+  </div>
+  <div class="actions">
+    {{ form.submit(class_="button", disabled=not scanning_enabled) }}
+    {% if not scanning_enabled %}<span class="muted small">Scanning isn't available yet.</span>{% endif %}
+  </div>
+</form>
+{% endblock %}
