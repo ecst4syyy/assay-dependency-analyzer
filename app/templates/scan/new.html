@@ -16,7 +16,7 @@
       {{ field(form.content, hint="Your text is never stored.", spellcheck="false", placeholder="pip install requests flask") }}
     </div>
     <div id="panel-upload" role="tabpanel" aria-labelledby="tab-upload">
-      {{ field(form.file, hint="Choose a file or drop it here. Up to 256 KB.", accept=".txt,.json") }}
+      {{ field(form.file, hint="Choose a file or drop it here. Up to 256 KB. For Python, the output of pip freeze gives the most accurate result.", accept=".txt,.json") }}
     </div>
     <div id="panel-single" role="tabpanel" aria-labelledby="tab-single">
       {{ field(form.name, autocapitalize="none", autocomplete="off", spellcheck="false") }}

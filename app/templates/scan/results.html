@@ -21,6 +21,7 @@
   {% for f in findings %}{{ finding_row(f, open=findings | length == 1) }}{% endfor %}
 </div>
 {% endif %}
+{% if findings %}<p class="muted small">Assay checks the versions you list. It can't tell whether they are installed, or whether your app uses the affected code.</p>{% endif %}
 {% if commands %}
 <section class="section" aria-labelledby="safe-command">
   <h2 id="safe-command">Install only the packages rated Safe</h2>

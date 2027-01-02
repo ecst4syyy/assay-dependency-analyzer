@@ -441,3 +441,56 @@ It lists packages rated Safe, pinned to the version that was checked and
 shell-quoted, because the version text comes from the registry. Packages on the
 user's allow-list are left out: a public package with the same name as an
 internal one belongs to somebody else (dependency confusion).
+
+## D-45 — Version ranges are checked at the version an install would pick
+`datasets>=2.14,<3.0` used to be checked at the latest release, 5.2.0, which the
+range forbids. Of 250 ranges with an upper limit, taken from popular PyPI
+packages, the latest release was outside 27 (11%). The vulnerability result
+differed for 1 of those 27, so this matters for correctness more often than it
+changes a verdict.
+- PyPI ranges use `packaging`; yanked releases are skipped, as pip does.
+- npm ranges use a small parser in `app/services/versions.py`, because no semver
+  library is on the approved list. It gave the same answer as npm's own `semver`
+  on 6000 random ranges.
+- An npm tag such as `next` still falls back to the latest release.
+
+## D-46 — Established packages are not judged by their name
+Name similarity alone raises many false alarms. Published work filters them with
+package metadata: ConfuGuard reports its false positive rate falling from 80% to
+28% that way (arXiv:2502.20528). Here, `TYPOSQUAT` and `LLM_PATTERN` are skipped
+for packages at least 365 days old with at least 50,000 downloads a month.
+
+| | Before | After |
+|---|---|---|
+| Popular legitimate PyPI packages not rated Safe (600, not used for tuning) | 5.0% | 2.2% |
+| Confirmed typosquats not rated Safe (129) | 127 | 128 |
+
+- **Both conditions are needed, and the download limit is high on purpose.** At
+  10,000 downloads, `loadsh`, a confirmed fake of `lodash` with 36,000 a month,
+  would have been trusted.
+- **Two-letter typos are now caught from 8 characters, not 9.** That finds 62 of
+  72 confirmed typosquats of listed packages instead of 58, and flags 0.75% of
+  random PyPI names instead of 0.59%. Going down to 6 finds 3 more but flags 1.75%.
+
+**Limits of this measurement:** the legitimate sample is ranked 1,001 to 15,000 by
+downloads, so small legitimate packages are not represented. The limits were
+chosen using the same typosquats they are reported on. Most of those packages
+have been removed, so they are Danger for not existing. Vulnerability lookups
+were left out.
+
+**Sources:** top-pypi-packages (hugovk) and ecosyste-ms/typosquatting-dataset.
+
+## D-47 — `LLM_PATTERN` is under review
+It matches 11 of the 206 missing names collected so far (5.3%) and 4.9% of random
+PyPI names, so it may not tell invented names from real ones. The collected names
+are not labelled yet. The signal keeps its weight for packages that are not
+established, and will be decided in the evaluation.
+
+## D-48 — What a CISA or EPSS match does and doesn't say
+`pyarrow` 22.0.0 was reported as exploited because it bundles Brotli, which CISA
+lists. The finding is correct, but it read as if `pyarrow` itself had been
+attacked. The reason now names the product CISA lists, each advisory shows the
+version that fixes it, and the results page says that Assay can't tell whether a
+package is installed or its affected code is used.
+**Known gap:** OSV lists CVE-2026-25087 for `pyarrow` although the advisory text
+says the Python package is not affected. Assay repeats what OSV lists.

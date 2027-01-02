@@ -18,9 +18,9 @@ from dataclasses import dataclass, replace
 
 import requests
 
-from app.services import cvss
+from app.services import cvss, versions
 from app.services.http import DisallowedHostError, get_vuln_session
-from app.services.parser import is_valid_name
+from app.services.parser import is_valid_name, normalise_name
 from app.services.registries import InvalidPackageName
 
 log = logging.getLogger(__name__)
@@ -57,6 +57,7 @@ class AdvisoryInfo:
     severity: str | None = None
     cvss_score: float | None = None
     summary: str | None = None
+    fixed_version: str | None = None  # first release after the checked one without the flaw
 
     @property
     def cve_id(self):
@@ -141,7 +142,7 @@ def check_packages(queries):
                 complete[position] = False
                 advisories.append((AdvisoryInfo(osv_id, is_malicious=_is_mal_id(osv_id)), ()))
             elif not record.get("withdrawn"):
-                advisories.append(_parse_record(osv_id, record))
+                advisories.append(_parse_record(osv_id, record, queries[position]))
         output.append(OsvResult(_merge_aliases(advisories), complete[position]))
     return output
 
@@ -211,7 +212,7 @@ def _request_json(session, method, url, **kwargs):
     return data if isinstance(data, dict) else None
 
 
-def _parse_record(osv_id, record):
+def _parse_record(osv_id, record, query):
     """-> (AdvisoryInfo, aliases). Odd fields are ignored, not fatal."""
     aliases = [a for a in _list(record.get("aliases")) if isinstance(a, str)]
     extra = _dict(record.get("database_specific"))
@@ -234,8 +235,35 @@ def _parse_record(osv_id, record):
         severity=label,
         cvss_score=score,
         summary=summary or None,
+        fixed_version=_fixed_version(record, query),
     )
     return advisory, tuple(aliases)
+
+
+def _fixed_version(record, query):
+    """The lowest fix above the version we asked about. With several release
+    lines (3.2.x and 4.0.x), that is the smallest upgrade that helps."""
+    current = versions.sort_key(query.ecosystem, query.version) if query.version else None
+    if current is None:
+        return None
+    fixes = {}
+    for affected in map(_dict, _list(record.get("affected"))):
+        package = _dict(affected.get("package"))
+        name = package.get("name")
+        if package.get("ecosystem") != OSV_ECOSYSTEMS[query.ecosystem] or not (
+            isinstance(name, str) and normalise_name(query.ecosystem, name) == query.name
+        ):
+            continue  # one record often covers several packages
+        for entry in map(_dict, _list(affected.get("ranges"))):
+            if entry.get("type") not in ("ECOSYSTEM", "SEMVER"):
+                continue  # git commit hashes
+            for event in map(_dict, _list(entry.get("events"))):
+                fixed = event.get("fixed")
+                if isinstance(fixed, str) and len(fixed) <= 64:
+                    key = versions.sort_key(query.ecosystem, fixed)
+                    if key is not None and key > current:
+                        fixes[key] = fixed
+    return fixes[min(fixes)] if fixes else None
 
 
 def _merge_aliases(pairs):
@@ -261,6 +289,7 @@ def _merge_aliases(pairs):
             severity=kept.severity or advisory.severity,
             cvss_score=advisory.cvss_score if kept.cvss_score is None else kept.cvss_score,
             summary=kept.summary or advisory.summary,
+            fixed_version=kept.fixed_version or advisory.fixed_version,
         )
     return tuple(advisory for _, advisory in groups)
 

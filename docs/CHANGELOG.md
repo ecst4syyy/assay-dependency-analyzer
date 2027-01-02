@@ -299,3 +299,15 @@ Dated entries per slice: what was built, what was decided, what was deferred.
   `test_scan_security.py`.
 - **Deferred:** export, re-scan with a diff, and the page for managing the
   allow-list (the scanner already applies it).
+
+## 2027-01-02 — Accuracy
+- **Ranges** in requirements and `package.json` are checked at the newest version
+  they allow (D-45). npm aliases are checked under their real name.
+- **Fewer false alarms:** established packages are no longer judged by name, and
+  slightly more typos are caught (D-46). Legitimate packages not rated Safe fell
+  from 5.0% to 2.2% in a sample of 600.
+- **Clearer results:** the fixed version for each advisory, the product CISA
+  lists, and what Assay can't see (D-48).
+- **Schema:** `advisories.fixed_version` added, nullable. Checked on MySQL 8.4.
+- **Found while measuring:** `LLM_PATTERN` may not be useful (D-47).
+- **Deferred:** `package-lock.json`, and marking a finding as not affected.

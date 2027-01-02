@@ -137,3 +137,18 @@ def test_anonymous_post_goes_to_login(app, db):
 def test_scan_form_has_a_working_button(client):
     html = client.get("/scan/new").text
     assert not re.search(r'<input[^>]*disabled[^>]*type="submit"', html)
+
+
+def test_page_shows_the_range_the_checked_version_and_the_fix(client, internet):
+    internet.pypi("flask", version="3.0")
+    affected = [
+        {
+            "package": {"ecosystem": "PyPI", "name": "flask"},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"fixed": "0.11"}]}],
+        }
+    ]
+    internet.advisory("flask", "GHSA-1", severity="LOW", affected=affected)
+    resp = post(client, input_type="paste", content="pip install 'flask<1'", ecosystem="pypi")
+    assert "&lt;1, checked 0.10" in resp.text and "fixed in 0.11" in resp.text
+    assert "whether they are installed" in resp.text
+    assert command(resp.text) == "pip install flask==0.10"

@@ -57,6 +57,7 @@ class PackageInfo:
     unpublished: bool = False
     # Installable versions as the registry writes them; None: not known.
     versions: frozenset[str] | None = None
+    yanked: frozenset[str] = frozenset()  # withdrawn by the author (PyPI only)
 
     @property
     def unknown(self):
@@ -169,8 +170,17 @@ def _parse_pypi(name, data):
             if isinstance(releases, dict)
             else None
         ),
+        yanked=frozenset(v for v, files in (releases or {}).items() if _all_yanked(files)),
         repo_url=_pypi_repo_url(info),
         summary=_short_text(info.get("summary"), MAX_SUMMARY),
+    )
+
+
+def _all_yanked(files):
+    return (
+        isinstance(files, list)
+        and bool(files)
+        and all(isinstance(f, dict) and f.get("yanked") is True for f in files)
     )
 
 

@@ -171,7 +171,57 @@ def test_a_version_that_does_not_exist_is_not_safe(internet, user, version, verd
 
 
 def test_an_unknown_verdict_leads_with_why(internet, user):
-    internet.pypi("quick-thing")
+    internet.pypi("quick-thing", downloads=5000)
     finding = scan(user, ("quick-thing", "99")).findings[0]
     assert codes(finding) == {"LLM_PATTERN", "VERSION_NOT_FOUND"}
     assert finding.main_signal.code == "VERSION_NOT_FOUND"
+
+
+def test_a_range_is_checked_at_the_newest_version_it_allows(internet, user):
+    internet.pypi("datasets", version="5.2")  # also has 0.0 to 0.10
+    ref = PackageRef("pypi", "datasets", None, ">=0.1,<1")
+    finding = run_scan(user.id, "paste", b"x", [ref]).findings[0]
+    assert (finding.requested_version, finding.checked_version) == (">=0.1,<1", "0.10")
+    assert internet.osv_queries == [("datasets", "0.10")]
+
+
+def test_a_range_nothing_matches_is_not_safe(internet, user):
+    internet.pypi("datasets", version="5.2")
+    ref = PackageRef("pypi", "datasets", None, ">=9")
+    finding = run_scan(user.id, "paste", b"x", [ref]).findings[0]
+    assert finding.verdict == "unknown"
+    assert finding.main_signal.explanation == "No version matching >=9 was found on PyPI."
+
+
+def test_an_npm_tag_falls_back_to_the_latest_release(internet, user):
+    internet.npm("left-pad")
+    ref = PackageRef("npm", "left-pad", None, "next")
+    finding = run_scan(user.id, "paste", b"x", [ref]).findings[0]
+    assert (finding.checked_version, finding.verdict) == ("2.0.0", "safe")
+
+
+def test_popular_old_lookalike_is_left_alone_but_a_small_one_is_not(internet, user):
+    internet.pypi("requestz", downloads=90_000)
+    assert scan(user, "requestz").findings[0].suggestion is None
+    internet.pypi("requesta", downloads=36_000)
+    finding = scan(user, "requesta").findings[0]
+    assert finding.suggestion == "requests" and finding.verdict == "caution"
+
+
+def test_fixed_version_and_exploited_product_are_shown(db, internet, user):
+    internet.pypi("pyarrow", version="0.9")
+    affected = [
+        {
+            "package": {"ecosystem": "PyPI", "name": name},
+            "ranges": [{"type": "ECOSYSTEM", "events": [{"introduced": "0"}, {"fixed": fixed}]}],
+        }
+        for name, fixed in (("brotli", "1.2.1"), ("pyarrow", "26.0.1"))
+    ]
+    internet.advisory("pyarrow", "GHSA-1", "CVE-2024-0001", affected=affected)
+    internet.epss({"CVE-2024-0001": 0.9})
+    sync_kev(db, "CVE-2024-0001")
+    db.session.query(KevEntry).update({"vendor_project": "Google", "product": "Brotli"})
+    db.session.commit()
+    finding = scan(user, "pyarrow").findings[0]
+    assert finding.advisories[0].fixed_version == "26.0.1"
+    assert "for Google Brotli." in finding.main_signal.explanation

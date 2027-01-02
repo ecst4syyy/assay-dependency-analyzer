@@ -355,3 +355,13 @@ def test_has_version():
     assert registries.has_version(npm, "1.0.0+build5")
     assert registries.has_version(npm, "1.0.1") is False
     assert registries.has_version(PackageInfo("npm", "x", exists=None), "1.0.0") is None
+
+
+def test_yanked_releases_are_recorded(mocked):
+    def files(*flags):
+        return [{"upload_time_iso_8601": "2020-01-01T00:00:00Z", "yanked": y} for y in flags]
+
+    releases = {"1.0": files(False), "1.1": files(True, True), "1.2": files(True, False), "2": []}
+    mocked.get("https://pypi.org/pypi/x/json", json={"info": {}, "releases": releases})
+    info = registries.fetch("pypi", "x")
+    assert info.versions == {"1.0", "1.1", "1.2"} and info.yanked == {"1.1"}

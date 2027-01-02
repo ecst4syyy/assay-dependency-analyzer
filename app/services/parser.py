@@ -17,6 +17,8 @@ from typing import NamedTuple
 
 from packaging.requirements import InvalidRequirement, Requirement
 
+from app.services.versions import MAX_RANGE
+
 ECOSYSTEMS = ("pypi", "npm")
 MAX_PACKAGES = 200
 # Requirement lines parsed per input. Far more than any real file has, but it
@@ -146,7 +148,8 @@ class ParseError(ValueError):
 class PackageRef(NamedTuple):
     ecosystem: str
     name: str
-    version: str | None
+    version: str | None  # an exact version
+    wanted: str | None = None  # or a range, such as ">=2.14,<3"
 
 
 @dataclass
@@ -238,6 +241,21 @@ def _exact_pypi_version(requirement):
     return None
 
 
+def _pypi_range(requirement):
+    if _exact_pypi_version(requirement):
+        return None
+    return _short_range(str(requirement.specifier))
+
+
+def _npm_range(spec):
+    spec = (spec or "").strip()
+    return None if _exact_npm_version(spec) else _short_range(spec)
+
+
+def _short_range(text):
+    return text if text and len(text) <= MAX_RANGE else None
+
+
 def _exact_npm_version(spec):
     spec = (spec or "").strip().lstrip("=v")
     return spec if NPM_EXACT_VERSION_RE.fullmatch(spec) else None
@@ -263,7 +281,7 @@ class _Collector:
         self.result = ParseResult()
         self._index = {}
 
-    def add(self, ecosystem, raw_name, version=None):
+    def add(self, ecosystem, raw_name, version=None, wanted=None):
         raw_name = (raw_name or "").strip()
         name = normalise_name(ecosystem, raw_name)
         if not is_valid_name(ecosystem, name):
@@ -273,14 +291,14 @@ class _Collector:
         if key in self._index:
             position = self._index[key]
             existing = self.result.packages[position]
-            if existing.version is None and version:
-                self.result.packages[position] = existing._replace(version=version)
+            if existing.version is None and (version or (wanted and not existing.wanted)):
+                self.result.packages[position] = existing._replace(version=version, wanted=wanted)
             return
         if len(self.result.packages) >= MAX_PACKAGES:
             self.result.truncated = True
             return
         self._index[key] = len(self.result.packages)
-        self.result.packages.append(PackageRef(ecosystem, name, version))
+        self.result.packages.append(PackageRef(ecosystem, name, version, wanted))
 
     def reject(self):
         self.result.rejected += 1
@@ -296,7 +314,9 @@ def _add_pypi_requirement(collector, text):
     except InvalidRequirement:
         collector.reject()
         return
-    collector.add("pypi", requirement.name, _exact_pypi_version(requirement))
+    collector.add(
+        "pypi", requirement.name, _exact_pypi_version(requirement), _pypi_range(requirement)
+    )
 
 
 def _parse_pip_args(collector, args, value_flags=PIP_VALUE_FLAGS):
@@ -331,7 +351,7 @@ def _parse_npm_args(collector, args):
 
 def _add_npm_token(collector, token):
     name, version = _split_npm_token(token)
-    collector.add("npm", name, _exact_npm_version(version))
+    collector.add("npm", name, _exact_npm_version(version), _npm_range(version))
 
 
 def _add_runner_token(collector, ecosystem, token):
@@ -460,7 +480,11 @@ def _parse_package_json_into(collector, data):
             if isinstance(spec, str) and _npm_spec_is_location(spec):
                 collector.reject()  # file:, git+, link: dependencies are not on npm
                 continue
-            collector.add("npm", name, _exact_npm_version(spec if isinstance(spec, str) else None))
+            spec = spec if isinstance(spec, str) else ""
+            if spec.startswith("npm:"):
+                _add_npm_token(collector, spec[4:])  # an alias; this is the real package
+                continue
+            collector.add("npm", name, _exact_npm_version(spec), _npm_range(spec))
 
 
 def _scan_free_text(collector, text):

@@ -218,7 +218,7 @@ def test_markdown_lists(text, expected):
 def test_markdown_list_versions_and_npm():
     assert parse_text("- flask==3.0.0\n- rich>=13").packages == [
         PackageRef("pypi", "flask", "3.0.0"),
-        PackageRef("pypi", "rich", None),
+        PackageRef("pypi", "rich", None, ">=13"),
     ]
     result = parse_text("- `@types/node`\n- zod@3.22.4 - validation", ecosystem="npm")
     assert result.packages == [
@@ -504,3 +504,27 @@ def test_npm_names_keep_dots_and_underscores():
 )
 def test_import_to_distribution(module, expected):
     assert import_to_distribution(module) == expected
+
+
+def test_ranges_are_kept_apart_from_exact_versions():
+    refs = parse_text("pip install 'datasets>=2.14,<3.0' flask==3.0.0 rich").packages
+    assert [(r.version, r.wanted) for r in refs] == [
+        (None, "<3.0,>=2.14"),
+        ("3.0.0", None),
+        (None, None),
+    ]
+    package_json = (
+        '{"dependencies": {"react": "^18.2.0", "zod": "3.1.0", "my-alias": "npm:chalk@^5"}}'
+    )
+    refs = parse_upload("package.json", package_json.encode()).packages
+    assert [(r.name, r.version, r.wanted) for r in refs] == [
+        ("react", None, "^18.2.0"),
+        ("zod", "3.1.0", None),
+        ("chalk", None, "^5"),
+    ]
+
+
+def test_an_exact_version_beats_a_range_for_the_same_package():
+    refs = parse_text("pip install 'torch>=1.13' torch==2.9.1").packages
+    assert [(r.version, r.wanted) for r in refs] == [("2.9.1", None)]
+    assert parse_text("pip install torch==2.9.1 'torch>=3'").packages[0].version == "2.9.1"

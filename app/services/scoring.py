@@ -19,6 +19,9 @@ DANGER_FROM = 60
 VERY_NEW = timedelta(days=30)
 NEW = timedelta(days=180)
 FEW_DOWNLOADS = 1000
+# A package this old and this widely used has earned its name (D-46).
+ESTABLISHED_AGE = timedelta(days=365)
+ESTABLISHED_DOWNLOADS = 50_000
 HIGH_EPSS = 0.10
 
 REGISTRY_NAMES = {"pypi": "PyPI", "npm": "npm"}
@@ -41,10 +44,11 @@ class Evidence:
     patterns: tuple[PatternMatch, ...] = ()
     max_epss: float | None = None
     kev_listed: bool = False
+    kev_product: str | None = None  # what CISA says was attacked, e.g. "Google Brotli"
     # False if an EPSS or KEV lookup that mattered for this package failed.
     exploit_data_complete: bool = True
     allowlisted: bool = False
-    # The version the user asked for, if the registry doesn't have it.
+    # The version or range the user asked for, if the registry has nothing like it.
     missing_version: str | None = None
 
 
@@ -111,7 +115,9 @@ def _existence(e):
         )
     elif e.missing_version:
         yield Reason(
-            "VERSION_NOT_FOUND", 0, f"Version {e.missing_version} was not found on {registry}."
+            "VERSION_NOT_FOUND",
+            0,
+            f"No version matching {e.missing_version} was found on {registry}.",
         )
 
 
@@ -126,7 +132,7 @@ def _vulnerabilities(e, malicious):
         yield Reason(
             "KEV_LISTED",
             60,
-            "A vulnerability in this package is on CISA's known-exploited list.",
+            _kev_text(e),
         )
     if any(a.is_severe for a in flaws):
         yield Reason("VULN_SEVERE", 30, "Has a high-severity known vulnerability.")
@@ -140,7 +146,32 @@ def _vulnerabilities(e, malicious):
         )
 
 
+def _kev_text(e):
+    text = "A vulnerability that affects this package is on CISA's known-exploited list"
+    if not e.kev_product:
+        return f"{text}."
+    # Bundled code is the usual reason the names differ: pyarrow ships Brotli.
+    if e.info.name.lower() in e.kev_product.lower():
+        return f"{text} ({e.kev_product})."
+    return f"{text} for {e.kev_product}. The attacks may not have involved this package."
+
+
+def is_established(info, downloads, now):
+    """Old and widely used. Needs both, because a popular typo such as "loadsh"
+    also collects downloads for years."""
+    return bool(
+        info.exists
+        and not info.security_holder
+        and info.first_published is not None
+        and now - info.first_published >= ESTABLISHED_AGE
+        and downloads is not None
+        and downloads >= ESTABLISHED_DOWNLOADS
+    )
+
+
 def _name(e):
+    if is_established(e.info, e.downloads, e.now):
+        return
     if e.typosquat:
         yield Reason(
             "TYPOSQUAT",

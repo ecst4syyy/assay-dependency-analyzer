@@ -25,8 +25,8 @@ MAX_DISTANCE = 2
 # actually mistype. Below these lengths almost everything is "close" to
 # something popular (ms, qs and mz are all real npm packages one edit
 # apart), so short names need a closer match. Thresholds were picked by
-# measurement, see DECISIONS D-26.
-MIN_LENGTH_FOR_DISTANCE = {1: 4, 2: 9}
+# measurement, see DECISIONS D-26 and D-46.
+MIN_LENGTH_FOR_DISTANCE = {1: 4, 2: 8}
 
 
 @dataclass(frozen=True)

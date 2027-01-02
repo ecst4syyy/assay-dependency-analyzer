@@ -15,8 +15,8 @@ from flask import current_app
 from app.extensions import db
 from app.models import Advisory, AllowlistEntry, Finding, Scan, Signal
 from app.models.types import utcnow
-from app.services import downloads, epss, kev, osv, registries
-from app.services.scoring import Evidence, assess
+from app.services import downloads, epss, kev, osv, registries, versions
+from app.services.scoring import Evidence, assess, is_established
 from app.services.typosquat import find_typosquat, llm_patterns, load_popular
 
 log = logging.getLogger(__name__)
@@ -68,7 +68,11 @@ def check(user_id, packages):
     db.session.commit()  # don't hold a database connection during the lookups
 
     looked_up = _look_up(packages)
-    queries = [osv.build_query(p, info) for p, (info, _) in zip(packages, looked_up, strict=True)]
+    resolved = [_resolve(p, info) for p, (info, _) in zip(packages, looked_up, strict=True)]
+    queries = [
+        osv.build_query(p._replace(version=version), info)
+        for p, (info, _), (version, _) in zip(packages, looked_up, resolved, strict=True)
+    ]
     reports = osv.check_packages(queries)
 
     flaws = [[a for a in r.advisories if not a.is_malicious] for r in reports]
@@ -81,13 +85,16 @@ def check(user_id, packages):
 
     now = utcnow()
     findings = []
-    for ref, (info, count), query, report, own in zip(
-        packages, looked_up, queries, reports, flaws, strict=True
+    for ref, (info, count), (_, missing), query, report, own in zip(
+        packages, looked_up, resolved, queries, reports, flaws, strict=True
     ):
         own_cves = {cve for a in own for cve in a.cve_ids}
         known = [scores.scores[c].score for c in own_cves if c in scores.scores]
         names = popular[ref.ecosystem]
-        typosquat = find_typosquat(ref.name, names)
+        typosquat = None
+        if not is_established(info, count, now):
+            typosquat = find_typosquat(ref.name, names)
+        exploited = next((listed[c] for c in sorted(own_cves) if c in listed), None)
         result = assess(
             Evidence(
                 info=info,
@@ -97,14 +104,11 @@ def check(user_id, packages):
                 typosquat=typosquat,
                 patterns=tuple(llm_patterns(ref.name, names)),
                 max_epss=max(known, default=None),
-                kev_listed=any(c in listed for c in own_cves),
+                kev_listed=exploited is not None,
+                kev_product=_kev_product(exploited),
                 exploit_data_complete=not own_cves
                 or (kev_ready and own_cves.isdisjoint(scores.unchecked)),
-                missing_version=(
-                    ref.version
-                    if ref.version and registries.has_version(info, ref.version) is False
-                    else None
-                ),
+                missing_version=missing,
                 allowlisted=(ref.ecosystem, ref.name) in internal,
             )
         )
@@ -112,7 +116,7 @@ def check(user_id, packages):
             Finding(
                 ecosystem=ref.ecosystem,
                 name=ref.name,
-                requested_version=ref.version,
+                requested_version=ref.version or ref.wanted,
                 checked_version=query.version if query else None,
                 exists_flag=info.exists,
                 first_published=info.first_published,
@@ -132,6 +136,28 @@ def check(user_id, packages):
             )
         )
     return findings
+
+
+def _resolve(ref, info):
+    """(version to check or None for the latest, what was asked for if it doesn't exist)"""
+    if ref.version:
+        missing = registries.has_version(info, ref.version) is False
+        return ref.version, ref.version if missing else None
+    if ref.wanted and info.exists:
+        try:
+            version = versions.newest_match(info, ref.wanted)
+        except versions.UnreadableRange:
+            return None, None  # an npm tag, say; the latest release is the best guess
+        return version, None if version else ref.wanted
+    return None, None
+
+
+def _kev_product(entry):
+    if entry is None or not entry.product:
+        return None
+    if not entry.vendor_project or entry.vendor_project.lower() in entry.product.lower():
+        return entry.product
+    return f"{entry.vendor_project} {entry.product}"
 
 
 def _look_up(packages):
@@ -179,4 +205,5 @@ def _advisory(a, scores, listed):
         epss_percentile=epss_score.percentile if epss_score else None,
         kev_listed=best in listed,
         summary=a.summary,
+        fixed_version=a.fixed_version,
     )

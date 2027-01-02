@@ -153,4 +153,5 @@ class Advisory(db.Model):
     epss_percentile = db.Column(db.Numeric(9, 8), nullable=True)
     kev_listed = db.Column(db.Boolean, nullable=False, default=False, server_default="0")
     summary = db.Column(db.String(500), nullable=True)
+    fixed_version = db.Column(db.String(64), nullable=True)
     created_at = created_at_column()

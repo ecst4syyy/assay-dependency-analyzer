@@ -112,6 +112,7 @@ CREATE TABLE advisories (
     epss_percentile DECIMAL(9,8)      NULL,
     kev_listed    TINYINT(1)      NOT NULL DEFAULT 0,
     summary       VARCHAR(500)        NULL,
+    fixed_version VARCHAR(64)         NULL,
     created_at    DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,
     PRIMARY KEY (id),
     KEY ix_advisories_finding (finding_id),

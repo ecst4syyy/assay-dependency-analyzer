@@ -126,7 +126,7 @@ For each package, gather signals. Every signal carries a code, a weight, and a h
 |---|---|---|---|
 | `NOT_FOUND` | Registry returns 404 | +100 | "This package does not exist on \<registry\>. It may have been invented by an AI model." |
 | `MALICIOUS` | OSV record ID starts with `MAL-`, or the advisory is tagged CWE-506 (embedded malicious code), or npm has replaced the package with a security placeholder | +100 | "This package has been reported as malicious." |
-| `KEV_LISTED` | Any CVE appears in CISA KEV | +60 | "A vulnerability in this package is on CISA's known-exploited list." |
+| `KEV_LISTED` | Any CVE appears in CISA KEV | +60 | "A vulnerability that affects this package is on CISA's known-exploited list for \<product\>." When the product is a different one: "The attacks may not have involved this package." |
 | `VULN_SEVERE` | Advisory for the checked version labelled HIGH or CRITICAL, or with CVSS ≥ 7.0 if it has no label | +30 | "Has a high-severity known vulnerability." |
 | `VULN_MINOR` | Any other advisory for the checked version, including unscored ones | +10 | "Has a known vulnerability of lower severity." |
 | `EPSS_HIGH` | Max EPSS ≥ 0.10 | +25 | "Its vulnerability has an above-average predicted chance of exploitation." |
@@ -135,14 +135,16 @@ For each package, gather signals. Every signal carries a code, a weight, and a h
 | `SINGLE_RELEASE` | Exactly 1 release | +15 | "Has only ever had one release." |
 | `NO_REPO` | No source repository URL in metadata | +10 | "No public source repository is linked." |
 | `LOW_DOWNLOADS` | < 1000 downloads last month | +20 | "Very few people download this package." |
-| `TYPOSQUAT` | Levenshtein distance 1–2 from a top-1000 package, and not that package | +45 | "The name is one or two characters away from the popular package '\<X\>'." |
-| `LLM_PATTERN` | Name matches a suspicious-pattern regex | +20 | "The name follows a pattern that AI models often invent." |
+| `TYPOSQUAT` | Levenshtein distance 1–2 from a top-1000 package, not that package, and not established (see below) | +45 | "The name is one or two characters away from the popular package '\<X\>'." |
+| `LLM_PATTERN` | Name matches a suspicious-pattern regex, and the package is not established | +20 | "The name follows a pattern that AI models often invent." |
 | `ALLOWLISTED` | Name on the user's private allow-list | −1000 | "You marked this as an internal package." |
 | `UNKNOWN` | Registry unreachable | +0 | "Could not be checked. Try again later." (sets verdict `UNKNOWN`) |
-| `VERSION_NOT_FOUND` | The package exists but the registry doesn't list the requested version | +0 | "Version \<V\> was not found on \<registry\>." (turns `SAFE` into `UNKNOWN`) |
+| `VERSION_NOT_FOUND` | The package exists but the registry has nothing matching the requested version or range | +0 | "No version matching \<V\> was found on \<registry\>." (turns `SAFE` into `UNKNOWN`) |
 | `INCOMPLETE` | An OSV, EPSS or KEV lookup that matters for this package failed | +0 | "Known vulnerabilities could not be fully checked. Try again." (turns `SAFE` into `UNKNOWN`) |
 
-**Which version is checked:** the exact version the user gave, otherwise the latest release. The result must say which one was used. If a vulnerability lookup fails or is incomplete, the result must say so and must not be shown as "no known vulnerabilities".
+**Established package:** first published at least 365 days ago *and* at least 50,000 downloads last month.
+
+**Which version is checked:** the exact version the user gave; for a range, the newest release it allows; otherwise the latest release. The result must say which one was used. If a vulnerability lookup fails or is incomplete, the result must say so and must not be shown as "no known vulnerabilities".
 
 `LLM_PATTERN` regex seeds (document each in code):
 ```

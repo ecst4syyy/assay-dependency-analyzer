@@ -31,7 +31,7 @@ def info(**changes):
 
 
 def run(package=None, advisories=(), complete=True, **evidence):
-    evidence.setdefault("downloads", 50_000)
+    evidence.setdefault("downloads", 20_000)
     return assess(
         Evidence(
             info=package or info(), now=NOW, osv=OsvResult(tuple(advisories), complete), **evidence
@@ -172,3 +172,28 @@ def test_explanations_name_the_registry_and_the_lookalike():
 def test_score_is_always_the_sum_of_the_reasons():
     result = run(info(first_published=NOW, release_count=1, repo_url=None), [HIGH], downloads=0)
     assert result.score == sum(r.weight for r in result.reasons) == 40 + 15 + 10 + 20 + 30
+
+
+@pytest.mark.parametrize(
+    "age, downloads, trusted",
+    [(365, 50_000, True), (364, 50_000, False), (365, 49_999, False), (365, None, False)],
+)
+def test_established_packages_are_not_judged_by_name(age, downloads, trusted):
+    package = info(first_published=NOW - timedelta(days=age))
+    codes = weights(run(package, downloads=downloads, typosquat=TYPO, patterns=PATTERN))
+    assert ("TYPOSQUAT" not in codes) is trusted and ("LLM_PATTERN" not in codes) is trusted
+
+
+def test_being_established_does_not_excuse_anything_else():
+    assert run(advisories=[MALWARE], downloads=10**7).verdict == "danger"
+    assert run(advisories=[HIGH], downloads=10**7).verdict == "caution"
+
+
+def test_kev_reason_names_the_product_that_was_attacked():
+    def text(name, product):
+        reasons = run(info(name=name), [HIGH], kev_listed=True, kev_product=product).reasons
+        return next(r.explanation for r in reasons if r.code == "KEV_LISTED")
+
+    assert "for Google Brotli. The attacks may not" in text("pyarrow", "Google Brotli")
+    assert "may not" not in text("brotli", "Google Brotli")
+    assert text("x", None).endswith("known-exploited list.")

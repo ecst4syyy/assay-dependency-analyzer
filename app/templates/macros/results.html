@@ -8,7 +8,7 @@
   <summary>
     {{ badge(f.verdict) }}
     <span><span class="finding__name">{{ f.name }}</span>
-      <span class="muted small">{{ "PyPI" if f.ecosystem == "pypi" else "npm" }}{% if f.requested_version %} {{ f.requested_version }}{% elif f.checked_version %} latest, {{ f.checked_version }}{% endif %}</span></span>
+      <span class="muted small">{{ "PyPI" if f.ecosystem == "pypi" else "npm" }}{% if f.requested_version %} {{ f.requested_version }}{% if f.checked_version and f.checked_version != f.requested_version %}, checked {{ f.checked_version }}{% endif %}{% elif f.checked_version %} latest, {{ f.checked_version }}{% endif %}</span></span>
     <span class="finding__toggle"></span>
     <span class="finding__reason">{{ main.explanation if main else "No warning signs found." }}
       {%- if f.suggestion and f.verdict != "safe" %} Did you mean <strong>{{ f.suggestion }}</strong>?{% endif %}</span>
@@ -25,7 +25,7 @@
     <ul class="advisories small">
       {% for a in f.advisories %}
       <li><span class="mono">{{ a.cve_id or a.osv_id }}</span>
-        <span class="muted">{% if a.severity %}{{ a.severity | capitalize }}{% endif %}{% if a.epss_score is not none %} · {{ "%.1f" | format(a.epss_score * 100) }}% exploit chance{% endif %}{% if a.kev_listed %} · known to be exploited{% endif %}</span>
+        <span class="muted">{% if a.severity %}{{ a.severity | capitalize }}{% endif %}{% if a.epss_score is not none %} · {{ "%.1f" | format(a.epss_score * 100) }}% exploit chance{% endif %}{% if a.kev_listed %} · known to be exploited{% endif %}{% if a.fixed_version %} · fixed in {{ a.fixed_version }}{% endif %}</span>
         {% if a.summary %}<br>{{ a.summary[:500] }}{% endif %}</li>
       {% endfor %}
     </ul>

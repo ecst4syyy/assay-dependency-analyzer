@@ -345,3 +345,30 @@ def test_expired_answers_are_never_reused_during_an_outage(make_app):
         mocked.reset()
         mocked.post(BATCH, status=503)
         assert check_packages([Q]) == [OsvResult((), complete=False)]
+
+
+@pytest.mark.parametrize(
+    "version, expected", [("3.2.0", "3.2.18"), ("3.2.18", "4.0.8"), ("4.0.8", None)]
+)
+def test_fixed_version_is_the_smallest_upgrade_that_helps(mocked, version, expected):
+    def entry(name, *events, kind="ECOSYSTEM", ecosystem="PyPI"):
+        return {
+            "package": {"ecosystem": ecosystem, "name": name},
+            "ranges": [{"type": kind, "events": [{"fixed": e} for e in events]}],
+        }
+
+    body = {
+        "id": "GHSA-x",
+        "affected": [
+            entry("Django", "4.0.8", "3.2.18"),
+            entry("other", "3.2.1"),
+            entry("Django", "3.2.2", ecosystem="npm"),
+            entry("Django", "9f8e7d", kind="GIT"),
+            entry("Django", 5, "not a version"),
+            "nonsense",
+        ],
+    }
+    batch(mocked, ["GHSA-x"])
+    record(mocked, body)
+    result = check_packages([OsvQuery("pypi", "django", version)])[0]
+    assert result.advisories[0].fixed_version == expected
