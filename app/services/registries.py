@@ -18,6 +18,7 @@ from datetime import datetime, timezone
 from urllib.parse import quote, urlsplit
 
 import requests
+from packaging.utils import canonicalize_version
 
 from app.services.http import DisallowedHostError, get_session
 from app.services.parser import is_valid_name
@@ -54,6 +55,8 @@ class PackageInfo:
     # "security holding" placeholder, e.g. crossenv -> 0.0.2-security.
     security_holder: bool = False
     unpublished: bool = False
+    # Installable versions as the registry writes them; None: not known.
+    versions: frozenset[str] | None = None
 
     @property
     def unknown(self):
@@ -161,6 +164,11 @@ def _parse_pypi(name, data):
         latest_published=max(upload_times) if upload_times else None,
         latest_version=_short_text(info.get("version"), 64),
         release_count=release_count,
+        versions=(
+            frozenset(v for v, files in releases.items() if isinstance(files, list) and files)
+            if isinstance(releases, dict)
+            else None
+        ),
         repo_url=_pypi_repo_url(info),
         summary=_short_text(info.get("summary"), MAX_SUMMARY),
     )
@@ -270,6 +278,7 @@ def _parse_npm(name, data):
         latest_published=latest_time,
         latest_version=_short_text(latest, 64),
         release_count=len(versions),
+        versions=frozenset(versions),
         repo_url=repo_url,
         summary=summary,
         security_holder=holder,
@@ -307,6 +316,17 @@ def _npm_repo_url(repository):
 
 
 # ---------------------------------------------------------------- helpers
+
+
+def has_version(info, version):
+    """Whether the registry offers this exact version. None if we can't tell."""
+    if info.versions is None:
+        return None
+    if info.ecosystem == "npm":
+        # Build metadata ("+build") isn't part of a version's identity.
+        return version.split("+", 1)[0] in {v.split("+", 1)[0] for v in info.versions}
+    # To pip, 2.0 and 2.0.0 are the same release.
+    return canonicalize_version(version) in {canonicalize_version(v) for v in info.versions}
 
 
 def _parse_time(value):

@@ -61,13 +61,6 @@ def test_every_navigation_link_works(client, alice):
             assert client.get(link, follow_redirects=True).status_code == 200, link
 
 
-def test_scan_form_is_honest_about_not_working_yet(client, alice):
-    login(client)
-    html = client.get("/scan/new").text
-    assert "available yet" in html
-    assert re.search(r"<input[^>]*disabled[^>]*type=\"submit\"", html)
-
-
 def test_history_is_empty_then_lists_own_scans_newest_first(client, db, alice):
     login(client)
     assert "scanned anything yet" in client.get("/scan/history").text

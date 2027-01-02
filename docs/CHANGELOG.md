@@ -275,3 +275,27 @@ Dated entries per slice: what was built, what was decided, what was deferred.
 - **Deferred:** the scan button is disabled until the scanner exists (Slice 7).
   Export, the clean install command and the dashboard are not in the new design
   yet.
+
+## 2027-01-02 — Slice 7: scans work
+- **Built:** the scoring engine (`app/services/scoring.py`), the scanner
+  (`app/services/scanner.py`) and the form behind "Check packages", for pasted
+  text, uploads and single packages. It also works without JavaScript.
+- **Results page:** shows the version checked, the package's description, "Did
+  you mean ...?" for lookalikes, and an install command for the safe packages
+  (D-44).
+- **Limits:** 10 scans per minute per user; 45 s for registry lookups (D-43).
+- **Schema:** `findings.checked_version` and `findings.suggestion` added. Both
+  are nullable, so no data is lost. The migration was run up and down on MySQL
+  8.4 and compared with `schema.sql`.
+- **Spec updated:** `INCOMPLETE` and `VERSION_NOT_FOUND` in §7.2 and §7.3 (D-42).
+- **Found while testing:**
+  - a version that doesn't exist was rated Safe (fixed, D-42);
+  - the test fixtures shared the signed-in user between two test clients, which
+    could have hidden access-control bugs. Each request now starts clean.
+- **Checked live** on the Docker setup: chalk 5.6.1, crossenv, event-stream
+  3.3.6 and lodahs are Danger; django 3.2.0 and lodash 4.17.20 are Caution;
+  200 popular PyPI packages gave 199 Safe and 1 Caution.
+- **Tests:** `test_scoring.py`, `test_scanner.py`, `test_scan_flow.py` and
+  `test_scan_security.py`.
+- **Deferred:** export, re-scan with a diff, and the page for managing the
+  allow-list (the scanner already applies it).

@@ -8,11 +8,13 @@
   <summary>
     {{ badge(f.verdict) }}
     <span><span class="finding__name">{{ f.name }}</span>
-      <span class="muted small">{{ "PyPI" if f.ecosystem == "pypi" else "npm" }}{% if f.requested_version %} {{ f.requested_version }}{% endif %}</span></span>
+      <span class="muted small">{{ "PyPI" if f.ecosystem == "pypi" else "npm" }}{% if f.requested_version %} {{ f.requested_version }}{% elif f.checked_version %} latest, {{ f.checked_version }}{% endif %}</span></span>
     <span class="finding__toggle"></span>
-    <span class="finding__reason">{{ main.explanation if main else "No warning signs found." }}</span>
+    <span class="finding__reason">{{ main.explanation if main else "No warning signs found." }}
+      {%- if f.suggestion and f.verdict != "safe" %} Did you mean <strong>{{ f.suggestion }}</strong>?{% endif %}</span>
   </summary>
   <div class="finding__body">
+    {% if f.summary %}<p class="muted small">{{ f.summary[:500] }}</p>{% endif %}
     <ul class="signals">
       {% for s in f.signals %}
       <li><span class="weight">{{ "%+d" | format(s.weight) if s.weight else 0 }}</span><span>{{ s.explanation }}</span></li>

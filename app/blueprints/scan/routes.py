@@ -1,16 +1,18 @@
-"""Scan form, results and history. The scanner itself arrives in Slice 7."""
+"""Scan form, results and history."""
 
+import shlex
 from collections import Counter
 
-from flask import render_template, request
+from flask import flash, redirect, render_template, request, url_for
 from flask_login import current_user, login_required
 from sqlalchemy.orm import selectinload
 
 from app.audit import record_event
 from app.blueprints.scan import bp
 from app.blueprints.scan.forms import ScanForm
-from app.extensions import db
+from app.extensions import db, limiter
 from app.models import Finding, Scan
+from app.services.scanner import run_scan
 
 PER_PAGE = 20
 WORST_FIRST = ("danger", "caution", "unknown", "safe")
@@ -35,10 +37,54 @@ def get_scan_for_viewer(scan_id):
     return scan
 
 
-@bp.get("/new")
+def _per_user():
+    return f"user:{current_user.get_id()}"
+
+
+def install_commands(findings):
+    """Commands that install only the packages rated safe, at the version checked.
+
+    Packages marked as internal are left out: the public package with that name
+    is somebody else's.
+    """
+    tools = {"pypi": ("pip install", "=="), "npm": ("npm install", "@")}
+    commands = []
+    for ecosystem, (command, separator) in tools.items():
+        specs = [
+            f.name + (separator + f.checked_version if f.checked_version else "")
+            for f in findings
+            if f.ecosystem == ecosystem
+            and f.verdict == "safe"
+            and f.exists_flag
+            and not any(s.code == "ALLOWLISTED" for s in f.signals)
+        ]
+        if specs:
+            commands.append(" ".join([command, *map(shlex.quote, specs)]))
+    return "\n".join(commands)
+
+
+@bp.route("/new", methods=["GET", "POST"])
 @login_required
+@limiter.limit("10 per minute", methods=["POST"], key_func=_per_user)
 def new():
-    return render_template("scan/new.html", form=ScanForm(), scanning_enabled=False)
+    form = ScanForm()
+    if form.validate_on_submit():
+        submission = form.read()
+        if submission:
+            kind, raw, parsed, label = submission
+            scan = run_scan(current_user.id, kind, raw, parsed.packages, label)
+            if parsed.truncated:
+                flash(
+                    "That was too long to check in one go, so the rest of it was left out.", "info"
+                )
+            if parsed.rejected:
+                flash(
+                    f"{parsed.rejected} item(s) were skipped because they aren't registry "
+                    "package names.",
+                    "info",
+                )
+            return redirect(url_for("scan.results", scan_id=scan.id))
+    return render_template("scan/new.html", form=form), 400 if form.errors else 200
 
 
 @bp.get("/<int:scan_id>")
@@ -48,7 +94,13 @@ def results(scan_id):
     findings = sorted(scan.findings, key=lambda f: (WORST_FIRST.index(f.verdict), -f.score, f.id))
     tally = Counter(f.verdict for f in findings)
     counts = [(verdict, tally[verdict]) for verdict in WORST_FIRST if tally[verdict]]
-    return render_template("scan/results.html", scan=scan, findings=findings, counts=counts)
+    return render_template(
+        "scan/results.html",
+        scan=scan,
+        findings=findings,
+        counts=counts,
+        commands=install_commands(findings),
+    )
 
 
 @bp.get("/history")

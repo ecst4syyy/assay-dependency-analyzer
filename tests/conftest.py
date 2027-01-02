@@ -1,17 +1,28 @@
 import re
 
 import pytest
+import responses
+from flask import g
 
 from app import create_app
 from app.extensions import db as _db
 from app.models import User
 from app.services.passwords import hash_password
+from tests.scan_mocks import FakeInternet
 
 PASSWORD = "correct horse battery"
 
 
 def _build(overrides=None):
     app = create_app("testing", overrides)
+
+    # The context pushed below outlives each request, and with it `g`, where the
+    # signed-in user and CSRF result are cached. Empty it as a real server would,
+    # or a second client would be treated as the first one's user.
+    @app.teardown_request
+    def forget_request_state(exc):
+        g._get_current_object().__dict__.clear()
+
     ctx = app.app_context()
     ctx.push()
     _db.create_all()
@@ -74,3 +85,9 @@ def csrf_token_from(html):
     )
     assert match, "no CSRF token in page"
     return match.group(1)
+
+
+@pytest.fixture
+def internet():
+    with responses.RequestsMock(assert_all_requests_are_fired=False) as rsps:
+        yield FakeInternet(rsps)

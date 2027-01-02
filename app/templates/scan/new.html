@@ -3,7 +3,7 @@
 {% block title %}New scan{% endblock %}
 {% block content %}
 <h1>New scan</h1>
-<form method="post" enctype="multipart/form-data" novalidate>
+<form method="post" data-busy enctype="multipart/form-data" novalidate>
   {{ form.csrf_token }}
   <div data-tabs>
     {{ form.input_type }}
@@ -27,8 +27,8 @@
     </div>
   </div>
   <div class="actions">
-    {{ form.submit(class_="button", disabled=not scanning_enabled) }}
-    {% if not scanning_enabled %}<span class="muted small">Scanning isn't available yet.</span>{% endif %}
+    {{ form.submit(class_="button") }}
+    <span class="muted small" role="status" data-busy-text="Checking. Long lists can take up to a minute."></span>
   </div>
 </form>
 {% endblock %}

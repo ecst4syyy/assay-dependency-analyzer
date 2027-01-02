@@ -77,6 +77,8 @@ class Finding(db.Model):
     ecosystem = db.Column(db.Enum(*ECOSYSTEMS, name="finding_ecosystem"), nullable=False)
     name = db.Column(db.String(214), nullable=False)
     requested_version = db.Column(db.String(64), nullable=True)
+    # The version vulnerabilities were looked up for; NULL = none in particular.
+    checked_version = db.Column(db.String(64), nullable=True)
     exists_flag = db.Column(db.Boolean, nullable=True)  # NULL = could not determine
     first_published = db.Column(db.DateTime, nullable=True)
     latest_published = db.Column(db.DateTime, nullable=True)
@@ -84,6 +86,7 @@ class Finding(db.Model):
     monthly_downloads = db.Column(UBigInt, nullable=True)
     repo_url = db.Column(db.String(512), nullable=True)
     summary = db.Column(db.String(500), nullable=True)
+    suggestion = db.Column(db.String(214), nullable=True)  # popular package it resembles
     score = db.Column(db.SmallInteger, nullable=False, default=0, server_default="0")
     verdict = db.Column(
         db.Enum(*VERDICTS, name="finding_verdict"),
@@ -103,8 +106,12 @@ class Finding(db.Model):
 
     @property
     def main_signal(self):
-        """The signal that moved the score most, shown before a result is opened."""
-        return max(self.signals, key=lambda s: abs(s.weight), default=None)
+        """The reason shown before a result is opened: whatever moved the score
+        most, or for an unknown verdict, what stopped us from knowing."""
+        unknown = self.verdict == "unknown"
+        return max(
+            self.signals, key=lambda s: (unknown and s.weight == 0, abs(s.weight)), default=None
+        )
 
 
 class Signal(db.Model):

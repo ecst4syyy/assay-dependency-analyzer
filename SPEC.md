@@ -138,7 +138,9 @@ For each package, gather signals. Every signal carries a code, a weight, and a h
 | `TYPOSQUAT` | Levenshtein distance 1–2 from a top-1000 package, and not that package | +45 | "The name is one or two characters away from the popular package '\<X\>'." |
 | `LLM_PATTERN` | Name matches a suspicious-pattern regex | +20 | "The name follows a pattern that AI models often invent." |
 | `ALLOWLISTED` | Name on the user's private allow-list | −1000 | "You marked this as an internal package." |
-| `UNKNOWN` | Registry unreachable | +0 | "Could not be checked — try again later." (sets verdict `UNKNOWN`) |
+| `UNKNOWN` | Registry unreachable | +0 | "Could not be checked. Try again later." (sets verdict `UNKNOWN`) |
+| `VERSION_NOT_FOUND` | The package exists but the registry doesn't list the requested version | +0 | "Version \<V\> was not found on \<registry\>." (turns `SAFE` into `UNKNOWN`) |
+| `INCOMPLETE` | An OSV, EPSS or KEV lookup that matters for this package failed | +0 | "Known vulnerabilities could not be fully checked. Try again." (turns `SAFE` into `UNKNOWN`) |
 
 **Which version is checked:** the exact version the user gave, otherwise the latest release. The result must say which one was used. If a vulnerability lookup fails or is incomplete, the result must say so and must not be shown as "no known vulnerabilities".
 
@@ -157,6 +159,7 @@ score <= 24           -> SAFE
 25 <= score <= 59     -> CAUTION
 score >= 60           -> DANGER
 registry unreachable  -> UNKNOWN
+vulnerability data incomplete, or requested version not found, and score <= 24 -> UNKNOWN
 ```
 
 The UI must list every contributing signal with its weight. **No hidden scoring.** This explainability is the project's main selling point.

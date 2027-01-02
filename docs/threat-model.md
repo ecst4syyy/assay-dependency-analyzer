@@ -23,7 +23,8 @@ Kept current as routes are added.
 | `GET /`, `GET /learn` | public | — | Static content |
 | `GET,POST /auth/register` | public | Account enumeration, weak passwords, mass sign-up | Same message whether or not the email exists; 12-char minimum + common-password list; 10/hour per IP; CSRF |
 | `GET,POST /auth/login` | public | Credential stuffing, brute force, session fixation, user enumeration via timing, open redirect via `next` | 5/min per IP; lockout after 5 failures in 15 min; dummy Argon2 verify for unknown emails; identical error for every failure; session cleared on login; `next` must be a same-site relative path |
-| `GET /scan/new` | user | — | Login required; no input is accepted yet |
+| `GET /scan/new` | user | — | Login required |
+| `POST /scan/new` | user | CSRF, SSRF through package names, oversized input, using the app to flood registries, hostile registry text in the install command | CSRF token; names validated and hosts on an allow-list; 256 KB and 200 packages at most; 10 scans per minute per user and 45 s for lookups; command is shell-quoted and escaped; raw input is never stored |
 | `GET /scan/<id>` | owner or admin | IDOR, stored XSS from registry text | Owner filter in the query, 404 for anyone else; admin views audited; autoescaping, 500-character limit |
 | `GET /scan/history` | user | Seeing other users' scans | Owner filter in the query |
 | `POST /auth/logout` | user | Logout CSRF | POST-only with CSRF token |

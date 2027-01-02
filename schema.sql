@@ -62,6 +62,7 @@ CREATE TABLE findings (
     ecosystem          ENUM('pypi','npm') NOT NULL,
     name               VARCHAR(214)    NOT NULL,   -- npm max name length
     requested_version  VARCHAR(64)         NULL,
+    checked_version    VARCHAR(64)         NULL,   -- version looked up in OSV
     exists_flag        TINYINT(1)          NULL,   -- NULL = could not determine
     first_published    DATETIME            NULL,
     latest_published   DATETIME            NULL,
@@ -69,6 +70,7 @@ CREATE TABLE findings (
     monthly_downloads  BIGINT UNSIGNED     NULL,
     repo_url           VARCHAR(512)        NULL,
     summary            VARCHAR(500)        NULL,   -- truncated registry description
+    suggestion         VARCHAR(214)        NULL,   -- popular package it resembles
     score              SMALLINT        NOT NULL DEFAULT 0,
     verdict            ENUM('safe','caution','danger','unknown') NOT NULL DEFAULT 'unknown',
     created_at         DATETIME        NOT NULL DEFAULT CURRENT_TIMESTAMP,

@@ -95,6 +95,7 @@ def _mixed():
                 45,
                 "The name is one or two characters away from the popular package 'cross-env'.",
             ),
+            suggestion="cross-env",
             exists_flag=True,
             first_published=datetime(2017, 7, 19),
             release_count=4,
@@ -120,6 +121,7 @@ def _mixed():
                 "Its vulnerability has an above-average predicted chance of exploitation.",
             ),
             requested_version="4.17.20",
+            checked_version="4.17.20",
             exists_flag=True,
             first_published=datetime(2012, 4, 23),
             release_count=114,
@@ -140,6 +142,6 @@ def _mixed():
             "pypi",
             "acme-billing",
             "unknown",
-            ("UNKNOWN", 0, "Could not be checked — try again later."),
+            ("UNKNOWN", 0, "Could not be checked. Try again later."),
         ),
     ]

@@ -412,3 +412,32 @@ parts nobody needs yet.
 SQLite ignores foreign keys, and so `ON DELETE CASCADE`, unless told otherwise.
 They are now switched on for every SQLite connection, so tests and local
 development delete related rows the way MySQL does.
+
+## D-42 — What we couldn't check is never "Safe"
+Two reasons worth 0 points were added to SPEC §7.2. They don't change a score,
+but turn a `SAFE` verdict into `UNKNOWN`:
+- `INCOMPLETE`: an OSV, EPSS or KEV lookup that mattered for the package failed,
+  or the KEV list was never synced.
+- `VERSION_NOT_FOUND`: the package exists, but not in the requested version.
+  Found in a live test: `requests==99.0.0` was rated Safe, because no advisory
+  mentions a version that was never released.
+
+A package that already scores `CAUTION` or `DANGER` keeps that verdict.
+Unknown results show the 0-point reason first, since it explains the verdict.
+**Alternative:** give a missing version points of its own. Rejected until the
+evaluation shows what weight it deserves.
+
+## D-43 — Scans run inside the request, with a time limit
+Registry and download lookups use 8 threads; the worker threads make HTTP calls
+only and never touch the database. 200 popular packages take 13 to 20 s. If a
+registry hangs, no new lookups start after 45 s and the remaining packages are
+`UNKNOWN`. Without that limit, 200 timeouts would hold the request for over
+four minutes.
+**Alternative:** a job queue. It needs another service and a dependency outside
+SPEC §5.
+
+## D-44 — The install command contains only what was checked
+It lists packages rated Safe, pinned to the version that was checked and
+shell-quoted, because the version text comes from the registry. Packages on the
+user's allow-list are left out: a public package with the same name as an
+internal one belongs to somebody else (dependency confusion).

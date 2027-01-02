@@ -568,6 +568,20 @@ input.button {
   overflow-wrap: anywhere;
 }
 
+.section {
+  margin-top: var(--gap-4);
+}
+
+pre {
+  margin: 0;
+  padding: var(--gap-2);
+  border-radius: var(--radius);
+  background: var(--surface);
+  font: var(--small) / 1.6 var(--mono);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
 /* --------------------------------------------------------------- History */
 
 .scans {

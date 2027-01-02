@@ -21,5 +21,12 @@
   {% for f in findings %}{{ finding_row(f, open=findings | length == 1) }}{% endfor %}
 </div>
 {% endif %}
+{% if commands %}
+<section class="section" aria-labelledby="safe-command">
+  <h2 id="safe-command">Install only the packages rated Safe</h2>
+  <pre id="command" tabindex="0">{{ commands }}</pre>
+  <button type="button" class="link-button" data-copy="command" hidden>Copy</button>
+</section>
+{% endif %}
 <div class="actions"><a class="button" href="{{ url_for('scan.new') }}">New scan</a></div>
 {% endblock %}

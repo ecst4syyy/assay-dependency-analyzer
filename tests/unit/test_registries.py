@@ -6,8 +6,10 @@ import pytest
 import requests
 import responses
 
+from app.services import registries
 from app.services.registries import (
     InvalidPackageName,
+    PackageInfo,
     _npm_repo_url,
     _repo_root,
     fetch,
@@ -343,3 +345,13 @@ def test_invalid_names_never_reach_the_network(mocked):
     with pytest.raises(InvalidPackageName):
         fetch_pypi("../admin")
     assert len(mocked.calls) == 0
+
+
+def test_has_version():
+    pypi = PackageInfo("pypi", "x", exists=True, versions=frozenset({"1.0", "2.0rc1"}))
+    assert registries.has_version(pypi, "1.0.0") and registries.has_version(pypi, "2.0-RC1")
+    assert registries.has_version(pypi, "3") is False
+    npm = PackageInfo("npm", "x", exists=True, versions=frozenset({"1.0.0"}))
+    assert registries.has_version(npm, "1.0.0+build5")
+    assert registries.has_version(npm, "1.0.1") is False
+    assert registries.has_version(PackageInfo("npm", "x", exists=None), "1.0.0") is None

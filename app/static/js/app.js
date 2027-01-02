@@ -105,10 +105,45 @@
     apply(); // browsers restore the chosen radio on reload
   }
 
+  // Scans take a few seconds: say so, and stop a second click starting another.
+  function initBusyForms() {
+    all("form[data-busy]").forEach(function (form) {
+      var button = form.querySelector("[type=submit]");
+      var status = form.querySelector("[data-busy-text]");
+      form.addEventListener("submit", function () {
+        button.disabled = true;
+        status.textContent = status.getAttribute("data-busy-text");
+      });
+      // Coming back with the Back button can restore the page as it was left.
+      window.addEventListener("pageshow", function () {
+        button.disabled = false;
+        status.textContent = "";
+      });
+    });
+  }
+
+  function initCopy() {
+    if (!navigator.clipboard) return;
+    all("[data-copy]").forEach(function (button) {
+      var source = document.getElementById(button.getAttribute("data-copy"));
+      button.hidden = false;
+      button.addEventListener("click", function () {
+        navigator.clipboard.writeText(source.textContent).then(function () {
+          button.textContent = "Copied";
+          setTimeout(function () {
+            button.textContent = "Copy";
+          }, 1600);
+        });
+      });
+    });
+  }
+
   document.addEventListener("DOMContentLoaded", function () {
     initTheme();
     initShowPassword();
     initTabs();
     initFilters();
+    initBusyForms();
+    initCopy();
   });
 })();
